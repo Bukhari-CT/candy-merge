@@ -60,7 +60,7 @@ button:disabled { opacity: .48; filter: grayscale(1); cursor: default; }
 .nav-button { flex: 1; background: linear-gradient(#ffb65b, #e27a2d); border: 3px solid #b8602e; border-radius: 18px; padding: 8px 4px; font-size: 24px; line-height: 1; text-shadow: 0 2px 0 #fff; }
 .nav-button span { font-size: 13px; font-weight: 1000; color: #fff; text-shadow: 0 2px 0 #79351f; }
 .nav-button.active { background: #9154db; }
-#toast { position: absolute; top: 20%; left: 50%; transform: translate(-50%, -50%) translateY(-8px); background: var(--ink); color: #fff3e2; padding: 9px 17px; border-radius: 999px; font-weight: 900; opacity: 0; transition: .22s ease; pointer-events: none; white-space: nowrap; }
+#toast { position: absolute; z-index: 30; top: 20%; left: 50%; transform: translate(-50%, -50%) translateY(-8px); background: var(--ink); color: #fff3e2; padding: 9px 17px; border-radius: 999px; font-weight: 900; opacity: 0; transition: .22s ease; pointer-events: none; white-space: nowrap; }
 #toast.show { opacity: 1; transform: translate(-50%, -50%) translateY(0); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
 

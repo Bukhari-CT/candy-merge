@@ -10,7 +10,7 @@ export const CHAPTERS = [
   { id: "pond", name: "chPond", hero: "fred", boss: "monsterBerry", cells: 20 },
   { id: "mill", name: "chMill", hero: "finn", boss: "sourking", cells: 25 },
 ];
-export const DIFFS = { relaxed: { slack: 1.35, reward: 0.7 }, normal: { slack: 1, reward: 1 }, hard: { slack: 0.88, reward: 1.5 } };
+export const DIFFS = { relaxed: { slack: 1.6, reward: 0.7 }, normal: { slack: 1, reward: 1 }, hard: { slack: 0.7, reward: 1.5 } };
 
 const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 export const unitsOf = (level) => 2 ** (level - 1);
@@ -37,7 +37,9 @@ export function levelDef(n, diff = "normal") {
   }
   const startUnits = start.reduce((s, l) => s + (l ? unitsOf(l) : 0), 0);
   const slackBase = 1.22 - 0.2 * p;
-  const spawns = Math.max(8, Math.ceil(((units - startUnits) / 1.2) * slackBase * DIFFS[diff].slack));
+  // Minimum applies before the difficulty multiplier, so Relaxed gets clearly more spawns and Hard clearly fewer.
+  const base = Math.max(8, Math.ceil(((units - startUnits) / 1.2) * slackBase));
+  const spawns = Math.max(4, Math.round(base * DIFFS[diff].slack));
   return { n, chapter, idx, goal, cells, start, spawns, hero: CHAPTERS[chapter].hero, boss: idx === PER_CHAPTER - 1 };
 }
 
