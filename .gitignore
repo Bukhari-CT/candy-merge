@@ -1,0 +1,21 @@
+# dependencies
+node_modules/
+
+# build output (rebuild with npm run build; upload the zip of dist/ to CrazyGames)
+dist/
+
+# logs and local env
+npm-debug.log*
+*.log
+.env
+.env.*
+!.env.example
+
+# editor and OS files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# local Claude settings
+.claude/

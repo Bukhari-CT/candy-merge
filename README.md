@@ -1,0 +1,72 @@
+# Sweet Merge Factory — Babylon.js slice
+
+## Run locally
+
+```bash
+npm run dev
+```
+
+Run `npm install` first. Babylon.js is bundled by Vite (no CDN).
+
+Build for deployment with:
+
+```bash
+npm run build
+```
+
+The deployable output is `dist/` and is a static site suitable for CrazyGames hosting.
+
+## Included gameplay
+
+- Babylon.js 3D candy factory board with a 5×6 grid.
+- Drag to move, swap, and merge matching levels from sugar cube to golden candy trophy.
+- Spawn costs, coins, gems, stars, rewarded gift cooldown, order delivery, mute toggle, and local save persistence.
+- No idle or offline income: coins come only from player actions (see "No idle income" below).
+- First-time welcome guide (3 steps) that pays a one-time 1,000 coin reward (`src/guide.js`).
+- Existing project assets are referenced from the parent `assets/` directory through Vite’s public-root alias.
+
+## CrazyGames
+
+- `src/sdk.js` wraps SDK v3 (init, loading, gameplay start/stop, rewarded ads, data module) and no-ops without the SDK. Audio mutes during ads and honours the platform mute setting.
+- Rewarded ads only pay out on `adFinished`; ad UI is hidden when the SDK is unavailable. No real-money purchases or remove-ads (not in the shop).
+- Optional music: drop a licensed mp3 into `src/music/` to enable the Music setting.
+- Zip the contents of `dist/` for upload (`index.html` at the zip root). Enable the **Data module / progress save** option on submission.
+- Sour-monster event (`src/event.js`): warning banner, pick up to 3 defender candies, 20s tap-and-defend fight, 1-3 stars, rewards, replay on loss. Sweet Shield upgrade is the coin sink; Sugar Rush costs 3 gems.
+
+## Welcome guide and reward
+
+- Only brand-new saves get the guide. Saves that already started before it existed are marked done and never see it.
+- Steps (cumulative, so an early delivery still counts): merge two matching sweets, tap Spawn, deliver an order. They show in the goal strip.
+- Finishing all three pays **1,000 coins once** (`GUIDE_REWARD` in `src/guide.js`).
+- **Reset progress** keeps the "guide done" flag, so resetting does not pay the reward again.
+- **Clearing browser data** starts a new local save, so the guide and reward run again. The game cannot tell that apart from a new player. Signed-in CrazyGames players keep the flag through the data module.
+
+## Testing
+
+Local development:
+
+- `npm run dev` for the Vite dev server; `npm run build` then `npx vite preview` (or any static server on `dist/`) to test the production build.
+- `?useLocalSdk=true` runs the CrazyGames SDK in local mode. Local mode is a mock: rewarded ads always "finish" instantly, so it cannot test ad behaviour.
+
+Real ads: only the CrazyGames platform serves real ads. Testing on localhost or a plain static server will not show real ads, so the real-ad checks need the game running on CrazyGames:
+
+1. Upload the zip to the CrazyGames developer dashboard as a draft or test build and open the game on crazygames.com.
+2. On mobile and desktop, check that:
+   - A rewarded ad (Double coins after an order, Daily reward x2, Coin Boost, factory fire, Quest continue) plays and grants the reward once.
+   - Closing or failing the ad (or an ad that is not filled) leaves the game working and the button usable again, with no reward.
+   - Audio mutes during the ad and returns after it.
+   - Ad-blocker or "ads disabled" states hide the ad buttons.
+3. Check that progress survives a page reload (data module) and that the guide does not repeat.
+
+Automated checks used during development (headless Chrome, not in the repo): first-run guide flow, reset behaviour, ad success and failure paths, and layout at phone, tablet, and landscape sizes.
+
+## Modes and story (latest)
+
+## Modes and story (latest)
+
+- **Factory** (endless) and **Sugarvale Quest** (30 levels in 5 chapters, relaxed/normal/hard). Level logic and the Granny Pearl story live in `src/levels.js`; level runs are temporary and never overwrite the Factory save.
+- Characters are SVG portraits in `src/characters.js`. Locked/unrestored things use the pack's `Grayscale_Icons`.
+- Late game: **Grand Reopening** (prestige at Factory level 12+, Golden Sprinkles: +8% income and -1% spawn cost each) and **Trophies** (9 families x 3 tiers, gem rewards).
+- Opening: first 6 spawns are free and the first 5 order payouts are x2.5; level-up and early candy discoveries use a toast, only milestones use a popup.
+- **No idle income:** coins come only from actions: merging (small bonus), selling (drag a candy to the Sell button; low tiers sell below cost, high tiers above), orders (1.5x list value), monsters, quests. Spawn is free when broke with <3 candies, so nothing soft-locks.
+- **Optional ad moments** (always with a non-ad alternative, never on the live board): factory fire (watch ad / pay 3 gems / tap flames), double order coins, continue a failed Quest level (+5 spawns), daily reward x2, Coin Boost x2 (Shop), double monster rewards.
