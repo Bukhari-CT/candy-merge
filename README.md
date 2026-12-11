@@ -33,6 +33,14 @@ The deployable output is `dist/` and is a static site suitable for CrazyGames ho
 - Zip the contents of `dist/` for upload (`index.html` at the zip root). Enable the **Data module / progress save** option on submission.
 - Sour-monster event (`src/event.js`): warning banner, pick up to 3 defender candies, 20s tap-and-defend fight, 1-3 stars, rewards, replay on loss. Sweet Shield upgrade is the coin sink; Sugar Rush costs 3 gems.
 
+## Credits and licenses
+
+- Music: "Latin Fiesta" by EchoBrainz, from Pixabay: https://pixabay.com/music/latin-latin-fiesta-637055/ (Pixabay Content License).
+- Interface sounds and UI pack: Kenney (CC0).
+- Candy icons: Candy World icon pack (icon license allows commercial use; the original icon files may not be resold).
+- Font: Fredoka (SIL Open Font License).
+- Characters, logo, and backdrop: TODO — add the artist or generator tool and its license terms before submission.
+
 ## Welcome guide and reward
 
 - Only brand-new saves get the guide. Saves that already started before it existed are marked done and never see it.
