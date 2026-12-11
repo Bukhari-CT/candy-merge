@@ -19,3 +19,6 @@ Thumbs.db
 
 # local Claude settings
 .claude/
+
+# Playgama build output (npm run build:playgama)
+dist-playgama/

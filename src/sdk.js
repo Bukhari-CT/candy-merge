@@ -1,4 +1,6 @@
 // Thin CrazyGames SDK v3 adapter. Every call is a safe no-op when the SDK is absent.
+// The build picks one adapter: __PLATFORM__ is set by vite.config.js ("crazygames" by default, "playgama" for the Playgama build).
+import { playgamaSdk } from "./sdk-playgama.js";
 const sdkRoot = () => window.CrazyGames?.SDK;
 let ready = false;
 const listeners = new Set();
@@ -6,7 +8,7 @@ let adPlaying = false;
 let lastMid = 0; let adsOff = false; let adblock = false;
 let playing = false; // only forward real transitions; the SDK throttles repeat calls
 
-export const sdk = {
+const crazygamesSdk = {
   get available() { return ready; },
   get adPlaying() { return adPlaying; },
   // Rewarded UI is shown only when ads can really run (hidden on Basic Launch / adsDisabled).
@@ -55,3 +57,5 @@ export const sdk = {
   async getData(key) { try { return ready ? await sdkRoot().data.getItem(key) : null; } catch { return null; } },
   setData(key, value) { try { if (ready) sdkRoot().data.setItem(key, value); } catch { /* ignore */ } },
 };
+
+export const sdk = __PLATFORM__ === "playgama" ? playgamaSdk : crazygamesSdk;
