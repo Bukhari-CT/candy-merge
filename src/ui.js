@@ -589,7 +589,8 @@ POPUPS.levelEnd = ({ win, stars, rewards, n, diff, chapterDone, left }) => {
 
 /* ---------- late game: trophies and Grand Reopening ---------- */
 function trophiesPanel() {
-  openModal("trophies", { title: t("trophies"), sheet: true, render: () => ({
+  // The menu's trophy badge is drawn by renderMenu, so redraw it once the panel closes.
+  openModal("trophies", { title: t("trophies"), sheet: true, onClose: () => { if (screen === "menu") renderMenu(); }, render: () => ({
     html: `<div class="scroll">${TROPHY_FAMILIES.map((f) => {
       const tier = trophyTier(f); const done = tier === null; const target = done ? f.targets[2] : f.targets[tier]; const value = Math.min(f.value(), target); const can = !done && f.value() >= target;
       return `<div class="row ${done ? "dim" : ""}"><span class="ico trophy-ico"></span><div class="row-main"><b>${t(`tr_${f.id}`).replace("{n}", target)}</b><div class="xp"><div style="width:${(value / target) * 100}%"></div></div>
