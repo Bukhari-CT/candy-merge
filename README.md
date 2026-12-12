@@ -22,7 +22,7 @@ The deployable output is `dist/` and is a static site suitable for CrazyGames ho
 - Drag to move, swap, and merge matching levels from sugar cube to golden candy trophy.
 - Spawn costs, coins, gems, stars, rewarded gift cooldown, order delivery, mute toggle, and local save persistence.
 - No idle or offline income: coins come only from player actions (see "No idle income" below).
-- First-time welcome guide (3 steps) that pays a one-time 1,000 coin reward (`src/guide.js`).
+- First-time guide (`src/guide.js`): new players land straight on the board. An animated hand shows the first merge and a Skip button ends the guide (no reward). Finishing all three steps pays a one-time 1,000 coin reward.
 - Existing project assets are referenced from the parent `assets/` directory through Vite’s public-root alias.
 
 ## CrazyGames
@@ -51,11 +51,15 @@ The deployable output is `dist/` and is a static site suitable for CrazyGames ho
 
 ## Welcome guide and reward
 
-- Only brand-new saves get the guide. Saves that already started before it existed are marked done and never see it.
-- Steps (cumulative, so an early delivery still counts): merge two matching sweets, tap Spawn, deliver an order. They show in the goal strip.
-- Finishing all three pays **1,000 coins once** (`GUIDE_REWARD` in `src/guide.js`).
+- Only brand-new saves get the guide, and they skip the menu and start on the board. Saves that already started before it existed are marked done and never see it.
+- Steps (cumulative, so an early delivery still counts): merge two matching sweets, tap Spawn, deliver an order. They show in the goal strip, with an animated hand over the first pair to merge.
+- Finishing all three pays **1,000 coins once** (`GUIDE_REWARD` in `src/guide.js`). **Skip** ends the guide without the reward.
 - **Reset progress** keeps the "guide done" flag, so resetting does not pay the reward again.
-- **Clearing browser data** starts a new local save, so the guide and reward run again. The game cannot tell that apart from a new player. Signed-in CrazyGames players keep the flag through the data module.
+- **Clearing browser data** starts a new local save, so the guide and reward run again.
+
+## Ads on platforms that disable them
+
+Once the platform reports ads as off (for example during CrazyGames Basic Launch, or with an ad blocker) every ad button is hidden (`body.no-ads`), with no "ad failed" message.
 
 ## Testing
 
