@@ -7,7 +7,7 @@ const en = {
   guideMerge: "Guide 1/3: Drag two matching sweets together",
   guideSpawn: "Guide 2/3: Tap Spawn to make a new sweet",
   guideDeliver: "Guide 3/3: Deliver a finished order",
-  guideStart: "Start",
+  guideStart: "Start", guideSkip: "Skip",
   guideDoneTitle: "Guide complete!",
   guideDoneBody: "Welcome to the factory! Here is your gift.",
 

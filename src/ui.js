@@ -115,7 +115,7 @@ const POPUPS = {
       <div class="payout">${order.items.map((i) => `<span>${sweet(i.level, "order-item small")}×${i.qty}</span>`).join("")}</div>
       <div class="reward-line">${icon("coin")} +${payout.coins} ${payout.gems ? `${icon("gem")} +${payout.gems}` : ""}</div>
       <div class="stars">${Array.from({ length: 2 }, (_, i) => icon(i < payout.stars ? "star" : "empty-star")).join("")}</div>
-      ${sdk.adsAvailable && payout.coins > 0 ? `<button class="cta ad" data-double>${icon("ad")} ${t("doubleCoins")} +${formatNumber(payout.coins)}</button>` : ""}${done(t("nextOrder"))}`,
+      ${done(t("nextOrder"))}${sdk.adsAvailable && payout.coins > 0 ? `<button class="cta ad small" data-double>${icon("ad")} ${t("doubleCoins")} +${formatNumber(payout.coins)}</button>` : ""}`,
     bind: (body, entry) => { bindClose(body, entry); body.querySelector("[data-double]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd()) { state.coins += payout.coins; persist(); refreshHUD(); toast(`+${formatNumber(payout.coins)}`); btn.remove(); } else { toast(t("adFailed")); btn.disabled = false; } }); } })); },
   guideWelcome: () => popup(t("guideTitle"), () => ({ html: `<div class="reaction">${portrait("granny", { size: 90 })}</div><p class="big">${t("guideIntro")}</p>
     <ol class="guide-steps"><li>${t("guideList1")}</li><li>${t("guideList2")}</li><li>${t("guideList3")}</li></ol>${done(t("guideStart"))}`, bind: bindClose })),
@@ -428,7 +428,7 @@ function questsPanel() {
 function nextGoal() {
   if (robber.active) return { text: `${t("robberGoal")} ${mmss(robberLeft())}`, go: "robber", hot: true };
   if (fireActive()) { const left = fireLeft(); return { text: `${t("fireGoal")} ${mmss(left)}`, go: "fire", hot: true }; }
-  if (!state.levelRun) { const guide = guideText(); if (guide) return { text: guide, go: "", hot: true }; }
+  if (!state.levelRun) { const guide = guideText(); if (guide) return { text: guide, go: state.guide.step === 2 ? "orders" : "", hot: true }; }
   if (state.coins < spawnCost() && freeCell() >= 0 && !state.levelRun) return { text: t("goalBroke"), go: "", hot: true };
   if (questsClaimable()) return { text: t("goalClaim"), go: "quests", hot: true };
   if (state.orders.some(orderReady)) return { text: t("goalDeliver"), go: "orders", hot: true };
@@ -447,6 +447,9 @@ function updateGoal() {
   const strip = $("#goal"); if (!strip) return;
   const g = nextGoal(); if (strip.dataset.t !== g.text) { strip.dataset.t = g.text; $("#goal-text").textContent = g.text; }
   strip.dataset.go = g.go; strip.classList.toggle("hot", Boolean(g.hot));
+  const sk = $("#guide-skip"); if (sk) sk.style.display = guideActive() && !state.levelRun ? "" : "none";
+  updateHand();
+  document.querySelector(".navrail")?.classList.toggle("early", !state.levelRun && state.stats.delivered < 3 && state.level < 3); // Upgrades and Town appear after a few deliveries
   const boost = $("#boost"); if (!boost) return;
   const left = state.boostUntil - Date.now();
   boost.style.display = left > 0 ? "" : "none"; // timer only: ad buttons never sit on the active gameplay screen
@@ -675,8 +678,33 @@ function bindCast() {
     b.classList.remove("hop"); void b.offsetWidth; b.classList.add("hop");
   }));
 }
+// Straight onto the board: no story or guide popups. The goal strip and an animated hand teach the first merge.
+function startFactory() {
+  renderBoardScreen();
+  if (!state.seenIntro) { state.seenIntro = true; persist(); }
+  if (guideActive() && !state.guide.welcomed) { state.guide.welcomed = true; persist(); }
+}
+function skipGuide() { if (!guideActive()) return; state.guide.done = true; persist(); removeHand(); refreshHUD(); }
+let hand = null;
+function removeHand() { hand?.anim?.cancel(); hand?.el.remove(); hand = null; }
+// Animated "drag this onto that" hand while the guide waits for the first merge.
+function updateHand() {
+  const want = screen === "board" && guideActive() && state.guide.step === 0 && !state.levelRun && !modals.length && !drag;
+  if (!want) { if (hand) removeHand(); return; }
+  if (hand) return;
+  const seen = new Map(); let pair = null;
+  for (let i = 0; i < unlockedCells() && !pair; i += 1) { const lv = state.board[i]; if (!lv || lv >= 8) continue; if (seen.has(lv)) pair = [seen.get(lv), i]; else seen.set(lv, i); }
+  if (!pair) return;
+  const a = document.querySelector(`.ui-cell[data-index="${pair[0]}"]`)?.getBoundingClientRect(); const b = document.querySelector(`.ui-cell[data-index="${pair[1]}"]`)?.getBoundingClientRect();
+  if (!a || !b) return;
+  const el = document.createElement("div"); el.className = "guide-hand"; el.setAttribute("aria-hidden", "true"); el.textContent = "👆";
+  const ax = a.left + a.width / 2, ay = a.top + a.height / 2, bx = b.left + b.width / 2, by = b.top + b.height / 2;
+  document.body.appendChild(el);
+  const anim = el.animate([{ transform: `translate(${ax}px, ${ay}px) scale(1)`, opacity: 0 }, { transform: `translate(${ax}px, ${ay}px) scale(.85)`, opacity: 1, offset: .15 }, { transform: `translate(${bx}px, ${by}px) scale(.85)`, opacity: 1, offset: .75 }, { transform: `translate(${bx}px, ${by}px) scale(1)`, opacity: 0 }], { duration: 1800, iterations: Infinity, easing: "ease-in-out" });
+  hand = { el, anim };
+}
 function renderMenu() {
-  screen = "menu";
+  screen = "menu"; removeHand();
   $("#ui").innerHTML = `<div class="shell menu">${topbarHTML()}${logoHTML()}<div class="stage">${castHTML()}<div class="town-art" aria-hidden="true">${Object.keys(BUILDINGS).map((k) => `<span class="town-pic ${k} ${buildingLevel(k) ? "" : "gray"}"></span>`).join("")}</div><div class="restored">${t("restored")}: <b>${restoredPercent()}%</b></div></div>
     <button class="play-cta" id="play">${t("play")}<small>${t("modeFactory")}</small></button>
     <button class="quest-cta" id="quest">${ico("scroll")}<span>${t("modeQuest")}</span><small>${t("pages")} ${state.story.pages}/5</small></button>
@@ -686,7 +714,7 @@ function renderMenu() {
       <button class="card" id="m-settings">${ico("settings")}<span>${t("settings")}</span></button></div>
     <div class="menu-level">${t("level")} ${state.level}${state.prestige.sprinkles ? ` · <span class="ico sparkle"></span> ${state.prestige.sprinkles}` : ""}</div></div>`;
   bindTop();
-  $("#play").addEventListener("click", () => { audio.play("click"); renderBoardScreen(); if (!state.seenIntro) { state.seenIntro = true; persist(); showPopup("intro"); } if (guideActive() && !state.guide.welcomed) { state.guide.welcomed = true; persist(); showPopup("guideWelcome"); } });
+  $("#play").addEventListener("click", () => { audio.play("click"); startFactory(); });
   bindCast();
   $("#quest").addEventListener("click", () => { audio.play("click"); renderMap(); });
   $("#m-shop").addEventListener("click", shopPanel);
@@ -703,13 +731,14 @@ function renderBoardScreen() {
     <div class="levelbar"><span>${t("level")} <b id="lvl">${state.level}</b></span><div class="xp"><div id="xpfill"></div></div><span>${icon("star")}<b id="stars">${state.stars}</b></span><div class="income-chip"><span class="ico bolt"></span> <b id="income">x${coinMult().toFixed(2)}</b><small>${t("coinsLabel")}</small></div></div>
     <button class="warn-banner" id="event-banner" style="display:none"><span id="ev-face"></span><b id="ev-text"></b><span class="defend-pill">${t("defend")}</span></button>
     <div class="side-logo">${logoHTML()}</div><div class="order-card" id="oc"></div>
-    <div class="goal-row"><button class="goal-strip" id="goal"><span class="ico scroll goal-icon"></span><span id="goal-text"></span></button><span class="boost-btn on" id="boost" style="display:none"></span></div>
+    <div class="goal-row"><button class="goal-strip" id="goal"><span class="ico scroll goal-icon"></span><span id="goal-text"></span></button><button class="guide-skip" id="guide-skip" style="display:none">${t("guideSkip")}</button><span class="boost-btn on" id="boost" style="display:none"></span></div>
     <div class="actionbar"><button class="icon-button" id="home" aria-label="${t("back")}">${ico("back")}</button><button class="primary" id="spawn"></button><div class="sell-zone" id="sell-zone"><span class="icon coin"></span><span>${t("sell")} <b id="sell-val"></b></span></div>
       <button class="gift-btn" id="gift" aria-label="${t("gift")}"><span class="ico giftc"></span><small id="gift-t"></small></button></div>
     <nav class="navrail"><button class="nav-button" id="n-shop">${ico("shop")}<span>${t("shop")}</span></button><button class="nav-button" id="n-up">${ico("build")}<span>${t("upgrades")}</span></button><button class="nav-button" id="n-town">${ico("town")}<span>${t("town")}</span><i class="badge" id="town-badge"></i></button>
       <button class="nav-button" id="n-orders">${ico("quests")}<span>${t("orders")}</span><i class="badge" id="order-badge"></i></button></nav></div></div>`;
   bindTop();
   $("#spawn").addEventListener("click", spawn);
+  $("#guide-skip").addEventListener("click", skipGuide);
   $("#gift").addEventListener("click", claimGift);
   $("#home").addEventListener("click", () => { closeAllPanels(); renderMenu(); });
   $("#n-shop").addEventListener("click", shopPanel);
@@ -818,7 +847,7 @@ export function showMenu() {
   if (!state.settings.lang) state.settings.lang = detectLang();
   setLang(state.settings.lang); document.documentElement.lang = state.settings.lang;
   audio.configure(state.settings); setHaptics(state.settings.haptics !== false);
-  renderMenu();
+  if (!state.seenIntro && guideActive() && !state.levelRun) startFactory(); else renderMenu();
   persist();
   nextPopup();
 }
