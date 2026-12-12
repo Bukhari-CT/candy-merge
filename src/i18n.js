@@ -81,6 +81,7 @@ const tables = { en, es, fr };
 let current = "en";
 export const setLang = (code) => { current = tables[code] ? code : "en"; };
 export const getLang = () => current;
-export const detectLang = () => { const c = (navigator.language || "en").slice(0, 2); return tables[c] ? c : "en"; };
+// Prefer the platform locale (CrazyGames SDK system info), then the browser, then English.
+export const detectLang = () => { let loc = ""; try { loc = window.CrazyGames?.SDK?.user?.systemInfo?.locale || ""; } catch { /* no SDK */ } const c = (loc || navigator.language || "en").slice(0, 2).toLowerCase(); return tables[c] ? c : "en"; };
 export const t = (key) => tables[current][key] ?? en[key] ?? key;
 export const itemName = (level) => tables[current].names[level] ?? en.names[level];
