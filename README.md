@@ -37,7 +37,7 @@ The deployable output is `dist/` and is a static site suitable for CrazyGames ho
 
 - Music: "Latin Fiesta" by EchoBrainz, from Pixabay: https://pixabay.com/music/latin-latin-fiesta-637055/ (Pixabay Content License).
 - Interface sounds and UI pack: Kenney (CC0).
-- Candy icons: Candy World icon pack (icon license allows commercial use; the original icon files may not be resold).
+- Candy icons: "Candy World Icon Pack | 40 Free Game & UI Icons + Grayscale" by Sownddddd, https://sownddddd.itch.io/candy-world-icon-pack-40-free-game-ui-icons-grayscale. The page says it is free for personal and commercial use, attribution optional (credited here anyway), modification allowed, and the original asset files may not be resold or redistributed.
 - Font: Fredoka (SIL Open Font License).
 - Characters, logo, backdrop and store covers: created by the developer with ChatGPT image generation (AI-generated). Output is used under OpenAI's terms, which assign output rights to the user; keep the prompts and generation dates as a record.
 
