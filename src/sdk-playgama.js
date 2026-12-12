@@ -5,6 +5,7 @@ let ready = false;
 let adPlaying = false;
 const listeners = new Set();
 let pendingReward = null; // resolver for the rewarded ad currently on screen
+let pendingInterstitial = null; // resolver for the interstitial currently on screen
 
 const notify = () => listeners.forEach((fn) => fn());
 
@@ -14,6 +15,16 @@ function onRewardedState(state) {
   if (!pendingReward) return;
   if (state === "rewarded") settle(true);
   else if (state === "closed" || state === "failed") settle(false);
+}
+// Interstitials use the same pattern: "closed" means it was shown and finished; "failed" means it did not play.
+function onInterstitialState(state) {
+  if (state === "opened") { adPlaying = true; notify(); return; }
+  if (!pendingInterstitial) return;
+  if (state === "closed" || state === "failed") {
+    const done = pendingInterstitial; pendingInterstitial = null;
+    adPlaying = false; notify();
+    done(state === "closed");
+  }
 }
 function settle(ok) {
   const done = pendingReward; pendingReward = null;
@@ -37,6 +48,7 @@ export const playgamaSdk = {
       await b.initialize();
       ready = true;
       b.advertisement?.on?.(b.EVENT_NAME.REWARDED_STATE_CHANGED, onRewardedState);
+      b.advertisement?.on?.(b.EVENT_NAME.INTERSTITIAL_STATE_CHANGED, onInterstitialState);
       b.platform?.on?.(b.EVENT_NAME.AUDIO_STATE_CHANGED, notify);
     } catch { ready = false; }
   },
@@ -54,15 +66,25 @@ export const playgamaSdk = {
   // Resolves true only when the Bridge reports the reward ("rewarded"). Never rewards on error or close.
   rewardedAd() {
     return new Promise((resolve) => {
-      if (!playgamaSdk.adsAvailable || pendingReward || adPlaying) return resolve(false);
+      if (!playgamaSdk.adsAvailable) return resolve(false);
+      // A request that never reported an outcome must not block the next one: settle it as not rewarded.
+      if (pendingReward) settle(false);
       pendingReward = resolve;
       try {
         bridge().advertisement.showRewarded();
       } catch { settle(false); }
     });
   },
-  // No interstitial ads in this build: the game's natural-break ad is simply skipped.
-  midgameAd() { return Promise.resolve(false); },
+  // Natural-break interstitial, called after a Sour Monster event. The Bridge enforces its own minimum delay.
+  midgameAd() {
+    return new Promise((resolve) => {
+      const b = bridge();
+      if (!ready || !b?.advertisement?.isInterstitialSupported) return resolve(false);
+      if (pendingInterstitial) return resolve(false);
+      pendingInterstitial = resolve;
+      try { b.advertisement.showInterstitial(); } catch { pendingInterstitial = null; resolve(false); }
+    });
+  },
   async getData(key) {
     if (!ready) return null;
     try { const [value] = await bridge().storage.get([key]); return value ?? null; } catch { return null; }
