@@ -2,6 +2,7 @@
 // Built only into the Playgama build (PLATFORM=playgama). Every call is a safe no-op when the Bridge is absent.
 const bridge = () => window.bridge;
 let ready = false;
+let playing = false; let startedOnce = false; // forward only real gameplay transitions
 let adPlaying = false;
 const listeners = new Set();
 let pendingReward = null; // resolver for the rewarded ad currently on screen
@@ -60,9 +61,22 @@ export const playgamaSdk = {
       bridge().platform.sendMessage("game_ready");
     } catch { /* ignore */ }
   },
-  // The Bridge has no gameplay start/stop calls; pausing is handled through PAUSE_STATE_CHANGED if the game adds it.
-  gameplayStart() {},
-  gameplayStop() {},
+  // Bridge v2 reports gameplay through level messages: level_started on the first start, then paused/resumed around popups.
+  gameplayStart() {
+    try {
+      if (!ready || playing) return;
+      playing = true;
+      bridge().platform.sendMessage(startedOnce ? "level_resumed" : "level_started");
+      startedOnce = true;
+    } catch { /* ignore */ }
+  },
+  gameplayStop() {
+    try {
+      if (!ready || !playing) return;
+      playing = false;
+      bridge().platform.sendMessage("level_paused");
+    } catch { /* ignore */ }
+  },
   // Resolves true only when the Bridge reports the reward ("rewarded"). Never rewards on error or close.
   rewardedAd() {
     return new Promise((resolve) => {

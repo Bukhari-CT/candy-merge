@@ -46,6 +46,7 @@ The deployable output is `dist/` and is a static site suitable for CrazyGames ho
 - `npm run build:playgama` builds to `dist-playgama/`. It uses the Playgama Bridge script instead of the CrazyGames SDK, and adds `playgama-bridge-config.json`.
 - The platform is chosen at build time (`__PLATFORM__` in `vite.config.js`). `src/sdk-playgama.js` implements the same interface as the CrazyGames wrapper in `src/sdk.js`: ads, saves, mute, and loading.
 - Rewarded ads grant the reward only on the Bridge's `rewarded` state. Interstitial (midgame) ads are not used in this build.
+- Gameplay is reported with `level_started` (first time the board is playable), `level_paused` and `level_resumed` (around popups).
 - Pause events (`PAUSE_STATE_CHANGED`) are not handled yet.
 - Test the Bridge on Playgama's own test environment. A local stand-in only checks the game's own flow.
 
