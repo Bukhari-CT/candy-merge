@@ -334,3 +334,5 @@ html, body, #app { height: 100%; height: 100dvh; }
 .navrail.early #n-up, .navrail.early #n-town { display: none; }
 .goal-strip #goal-text { white-space: normal; line-height: 1.15; }
 body.no-ads .cta.ad, body.no-ads .row.free:has([data-ad]), body.no-ads .row.free:has([data-boost]), body.no-ads [data-claim2] { display: none !important; }
+/* short landscape windows (e.g. 821x462, 800x450): keep the nav buttons a real size instead of collapsing to a sliver */
+@media (min-aspect-ratio: 6/5) and (max-height: 480px) { .shell.game .nav-button { min-height: 38px; flex-shrink: 0; } .shell.game .nav-button .ico { display: block; flex: 0 0 auto; } .shell.game .navrail { flex-shrink: 0; } }
