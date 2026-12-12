@@ -39,7 +39,7 @@ The deployable output is `dist/` and is a static site suitable for CrazyGames ho
 - Interface sounds and UI pack: Kenney (CC0).
 - Candy icons: Candy World icon pack (icon license allows commercial use; the original icon files may not be resold).
 - Font: Fredoka (SIL Open Font License).
-- Characters, logo, and backdrop: TODO — add the artist or generator tool and its license terms before submission.
+- Characters, logo, backdrop and store covers: created by the developer with ChatGPT image generation (AI-generated). Output is used under OpenAI's terms, which assign output rights to the user; keep the prompts and generation dates as a record.
 
 ## Playgama build
 
