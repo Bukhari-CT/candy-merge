@@ -27,7 +27,7 @@ async function boot() {
   setProgress(0.5);
   // Preload the sprite sheets so the first board paint is instant.
   const base = import.meta.env.BASE_URL;
-  const sheets = ["assets/factory-backdrop.png", ...Array.from({ length: 8 }, (_, i) => `assets/items/${i + 1}.png`), ...["coin", "gem", "star", "empty-star", "lock", "gift"].map((n) => `assets/ui/${n}.png`)];
+  const sheets = ["assets/factory-backdrop.webp", ...Array.from({ length: 8 }, (_, i) => `assets/items/${i + 1}.png`), ...["coin", "gem", "star", "empty-star", "lock", "gift"].map((n) => `assets/ui/${n}.png`)];
   let loaded = 0;
   await Promise.all(sheets.map((src) => new Promise((resolve) => {
     const img = new Image(); img.onload = img.onerror = () => { loaded += 1; setProgress(0.5 + (loaded / sheets.length) * 0.45); resolve(); }; img.src = `${base}${src}`;

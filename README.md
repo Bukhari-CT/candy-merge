@@ -22,7 +22,7 @@ The deployable output is `dist/` and is a static site suitable for CrazyGames ho
 - Drag to move, swap, and merge matching levels from sugar cube to golden candy trophy.
 - Spawn costs, coins, gems, stars, rewarded gift cooldown, order delivery, mute toggle, and local save persistence.
 - No idle or offline income: coins come only from player actions (see "No idle income" below).
-- First-time welcome guide (3 steps) that pays a one-time 1,000 coin reward (`src/guide.js`).
+- First-time guide (`src/guide.js`): new players land straight on the board. An animated hand shows the first merge and a Skip button ends the guide (no reward). Finishing all three steps pays a one-time 1,000 coin reward.
 - Existing project assets are referenced from the parent `assets/` directory through Vite’s public-root alias.
 
 ## CrazyGames
@@ -37,25 +37,30 @@ The deployable output is `dist/` and is a static site suitable for CrazyGames ho
 
 - Music: "Latin Fiesta" by EchoBrainz, from Pixabay: https://pixabay.com/music/latin-latin-fiesta-637055/ (Pixabay Content License).
 - Interface sounds and UI pack: Kenney (CC0).
-- Candy icons: Candy World icon pack (icon license allows commercial use; the original icon files may not be resold).
+- Candy icons: "Candy World Icon Pack | 40 Free Game & UI Icons + Grayscale" by Sownddddd, https://sownddddd.itch.io/candy-world-icon-pack-40-free-game-ui-icons-grayscale. The page says it is free for personal and commercial use, attribution optional (credited here anyway), modification allowed, and the original asset files may not be resold or redistributed.
 - Font: Fredoka (SIL Open Font License).
-- Characters, logo, and backdrop: TODO — add the artist or generator tool and its license terms before submission.
+- Characters, logo, backdrop and store covers: created by the developer with ChatGPT image generation (AI-generated). Output is used under OpenAI's terms, which assign output rights to the user; keep the prompts and generation dates as a record.
 
 ## Playgama build
 
 - `npm run build:playgama` builds to `dist-playgama/`. It uses the Playgama Bridge script instead of the CrazyGames SDK, and adds `playgama-bridge-config.json`.
 - The platform is chosen at build time (`__PLATFORM__` in `vite.config.js`). `src/sdk-playgama.js` implements the same interface as the CrazyGames wrapper in `src/sdk.js`: ads, saves, mute, and loading.
 - Rewarded ads grant the reward only on the Bridge's `rewarded` state. Interstitial (midgame) ads are not used in this build.
+- Gameplay is reported with `level_started` (first time the board is playable), `level_paused` and `level_resumed` (around popups).
 - Pause events (`PAUSE_STATE_CHANGED`) are not handled yet.
 - Test the Bridge on Playgama's own test environment. A local stand-in only checks the game's own flow.
 
 ## Welcome guide and reward
 
-- Only brand-new saves get the guide. Saves that already started before it existed are marked done and never see it.
-- Steps (cumulative, so an early delivery still counts): merge two matching sweets, tap Spawn, deliver an order. They show in the goal strip.
-- Finishing all three pays **1,000 coins once** (`GUIDE_REWARD` in `src/guide.js`).
+- Only brand-new saves get the guide, and they skip the menu and start on the board. Saves that already started before it existed are marked done and never see it.
+- Steps (cumulative, so an early delivery still counts): merge two matching sweets, tap Spawn, deliver an order. They show in the goal strip, with an animated hand over the first pair to merge.
+- Finishing all three pays **1,000 coins once** (`GUIDE_REWARD` in `src/guide.js`). **Skip** ends the guide without the reward.
 - **Reset progress** keeps the "guide done" flag, so resetting does not pay the reward again.
-- **Clearing browser data** starts a new local save, so the guide and reward run again. The game cannot tell that apart from a new player. Signed-in CrazyGames players keep the flag through the data module.
+- **Clearing browser data** starts a new local save, so the guide and reward run again.
+
+## Ads on platforms that disable them
+
+Once the platform reports ads as off (for example during CrazyGames Basic Launch, or with an ad blocker) every ad button is hidden (`body.no-ads`), with no "ad failed" message.
 
 ## Testing
 

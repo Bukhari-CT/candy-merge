@@ -24,6 +24,11 @@ const modals = []; // stack of { el, kind, render }
 const popupQueue = [];
 let popupOpen = false;
 
+/* ---------- ads: hide every ad button once the platform says ads are off (Basic Launch, adblock) ---------- */
+const syncAds = () => document.body.classList.toggle("no-ads", sdk.available && !sdk.adsAvailable);
+const adFail = () => { syncAds(); if (sdk.adsAvailable) toast(t("adFailed")); };
+sdk.onAudioChange(syncAds);
+
 /* ---------- gameplay state for the platform ---------- */
 function syncGameplay() {
   document.body.dataset.screen = screen;
@@ -115,8 +120,8 @@ const POPUPS = {
       <div class="payout">${order.items.map((i) => `<span>${sweet(i.level, "order-item small")}×${i.qty}</span>`).join("")}</div>
       <div class="reward-line">${icon("coin")} +${payout.coins} ${payout.gems ? `${icon("gem")} +${payout.gems}` : ""}</div>
       <div class="stars">${Array.from({ length: 2 }, (_, i) => icon(i < payout.stars ? "star" : "empty-star")).join("")}</div>
-      ${sdk.adsAvailable && payout.coins > 0 ? `<button class="cta ad" data-double>${icon("ad")} ${t("doubleCoins")} +${formatNumber(payout.coins)}</button>` : ""}${done(t("nextOrder"))}`,
-    bind: (body, entry) => { bindClose(body, entry); body.querySelector("[data-double]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd()) { state.coins += payout.coins; persist(); refreshHUD(); toast(`+${formatNumber(payout.coins)}`); btn.remove(); } else { toast(t("adFailed")); btn.disabled = false; } }); } })); },
+      ${done(t("nextOrder"))}${sdk.adsAvailable && payout.coins > 0 ? `<button class="cta ad small" data-double>${icon("ad")} ${t("doubleCoins")} +${formatNumber(payout.coins)}</button>` : ""}`,
+    bind: (body, entry) => { bindClose(body, entry); body.querySelector("[data-double]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd()) { state.coins += payout.coins; persist(); refreshHUD(); toast(`+${formatNumber(payout.coins)}`); btn.remove(); } else { adFail(); btn.disabled = false; } }); } })); },
   guideWelcome: () => popup(t("guideTitle"), () => ({ html: `<div class="reaction">${portrait("granny", { size: 90 })}</div><p class="big">${t("guideIntro")}</p>
     <ol class="guide-steps"><li>${t("guideList1")}</li><li>${t("guideList2")}</li><li>${t("guideList3")}</li></ol>${done(t("guideStart"))}`, bind: bindClose })),
   guideDone: ({ coins }) => popup(t("guideDoneTitle"), () => ({ html: `<div class="reaction">${portrait("granny", { size: 96 })}</div><p class="big">${t("guideDoneBody")}</p><div class="reward-line">${icon("coin")} +${formatNumber(coins)}</div>${done(t("continue"))}`, bind: bindClose })),
@@ -129,7 +134,7 @@ const POPUPS = {
       bindClose(body, entry);
       body.querySelector("[data-double]")?.addEventListener("click", async (event) => {
         const btn = event.currentTarget; btn.disabled = true;
-        if (await sdk.rewardedAd()) { state.coins += reward; persist(); refreshHUD(); toast(`+${formatNumber(reward)}`); closeModal(entry); } else { toast(t("adFailed")); btn.disabled = false; }
+        if (await sdk.rewardedAd()) { state.coins += reward; persist(); refreshHUD(); toast(`+${formatNumber(reward)}`); closeModal(entry); } else { adFail(); btn.disabled = false; }
       });
     } })),
 };
@@ -172,7 +177,7 @@ function shopPanel() {
       <h3>${t("gemPack")}</h3><p class="sub">${t("gemPackDesc")}</p>
       <div class="packs">${EXCHANGE.map((p, i) => `<div class="pack ${p.best ? "best" : ""}">${p.best ? `<div class="ribbon">${t("bestValue")}</div>` : ""}${icon("gem")}<b>${p.gems}</b><span>→ ${icon("coin")} ${formatNumber(p.coins)}</span><button class="buy" data-ex="${i}" ${state.gems < p.gems ? "disabled" : ""}>${t("buy")}</button></div>`).join("")}</div></div>`,
     bind: (body) => {
-      body.querySelector("[data-boost]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd()) { startBoost(120); toast("x2 +2:00"); audio.play("levelup"); } else toast(t("adFailed")); repaintModals(); });
+      body.querySelector("[data-boost]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd()) { startBoost(120); toast("x2 +2:00"); audio.play("levelup"); } else adFail(); repaintModals(); });
       body.querySelector("[data-ad]")?.addEventListener("click", async (event) => { const btn = event.currentTarget; btn.disabled = true; await watchAdForGems(); repaintModals(); });
       body.querySelectorAll("[data-ex]").forEach((b) => b.addEventListener("click", () => { exchange(EXCHANGE[Number(b.dataset.ex)]); repaintModals(); }));
     },
@@ -208,7 +213,7 @@ function dailyPanel() {
     }).join("")}</div><button class="cta" data-claim ${can ? "" : "disabled"}>${can ? t("claim") : t("claimed")}</button>${can && sdk.adsAvailable ? `<button class="cta ad" data-claim2>${icon("ad")} ${t("claimDouble")}</button>` : ""}`,
       bind: (body, entry) => {
         body.querySelector("[data-claim]").addEventListener("click", () => { if (claimDaily()) { toast(t("reward") + " ✓"); closeModal(entry); renderCurrent(); } });
-        body.querySelector("[data-claim2]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd()) { const r = claimDaily(); if (r) { state.coins += r.coins; state.gems += r.gems || 0; persist(); refreshHUD(); toast(t("reward") + " x2"); closeModal(entry); renderCurrent(); } } else { toast(t("adFailed")); btn.disabled = false; } });
+        body.querySelector("[data-claim2]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd()) { const r = claimDaily(); if (r) { state.coins += r.coins; state.gems += r.gems || 0; persist(); refreshHUD(); toast(t("reward") + " x2"); closeModal(entry); renderCurrent(); } } else { adFail(); btn.disabled = false; } });
       } };
   } });
 }
@@ -319,7 +324,7 @@ function evResultView() {
     bind: (body, entry) => {
       body.querySelector("[data-done]").addEventListener("click", () => { if (!r.won) endEvent(); closeModal(entry); sdk.midgameAd(); });
       body.querySelector("[data-replay]")?.addEventListener("click", () => { phase = "prep"; evResult = null; squad = bestSquad(state.event.monster); rush = false; paintModal(entry, true); });
-      body.querySelector("[data-double]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd()) { state.coins += r.rewards.coins; state.gems += r.rewards.gems; r.doubled = true; persist(); hooks.refresh(); paintModal(entry, true); } else { toast(t("adFailed")); btn.disabled = false; } });
+      body.querySelector("[data-double]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd()) { state.coins += r.rewards.coins; state.gems += r.rewards.gems; r.doubled = true; persist(); hooks.refresh(); paintModal(entry, true); } else { adFail(); btn.disabled = false; } });
     } };
 }
 let lastEventState = "";
@@ -353,7 +358,7 @@ function fireAlert() {
       <button class="cta neutral" data-close>${t("fireSelf")}</button>`,
     bind: (body, entry) => {
       bindClose(body, entry);
-      body.querySelector("[data-fire-ad]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd()) { extinguishAll(); state.gems += 2; persist(); refreshHUD(); toast(`${t("fireOut")} +2 ${t("gems")}`); closeModal(entry); } else { toast(t("adFailed")); btn.disabled = false; } });
+      body.querySelector("[data-fire-ad]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd()) { extinguishAll(); state.gems += 2; persist(); refreshHUD(); toast(`${t("fireOut")} +2 ${t("gems")}`); closeModal(entry); } else { adFail(); btn.disabled = false; } });
       body.querySelector("[data-fire-gems]")?.addEventListener("click", () => { if (state.gems >= FIRE_GEM_COST) { state.gems -= FIRE_GEM_COST; extinguishAll(); persist(); refreshHUD(); toast(t("fireOut")); closeModal(entry); } });
     } }) });
 }
@@ -383,7 +388,7 @@ function robberAlert() {
       <button class="cta neutral" data-close>${t("robberSelf")}</button>`,
     bind: (body, entry) => {
       bindClose(body, entry);
-      body.querySelector("[data-pol-ad]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd()) { closeModal(entry); showCaught(true); } else { toast(t("adFailed")); btn.disabled = false; } });
+      body.querySelector("[data-pol-ad]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd()) { closeModal(entry); showCaught(true); } else { adFail(); btn.disabled = false; } });
       body.querySelector("[data-pol-gems]")?.addEventListener("click", () => { if (state.gems >= ROBBER_GEM_COST) { state.gems -= ROBBER_GEM_COST; closeModal(entry); showCaught(true); } });
     } }) });
 }
@@ -428,7 +433,7 @@ function questsPanel() {
 function nextGoal() {
   if (robber.active) return { text: `${t("robberGoal")} ${mmss(robberLeft())}`, go: "robber", hot: true };
   if (fireActive()) { const left = fireLeft(); return { text: `${t("fireGoal")} ${mmss(left)}`, go: "fire", hot: true }; }
-  if (!state.levelRun) { const guide = guideText(); if (guide) return { text: guide, go: "", hot: true }; }
+  if (!state.levelRun) { const guide = guideText(); if (guide) return { text: guide, go: state.guide.step === 2 ? "orders" : "", hot: true }; }
   if (state.coins < spawnCost() && freeCell() >= 0 && !state.levelRun) return { text: t("goalBroke"), go: "", hot: true };
   if (questsClaimable()) return { text: t("goalClaim"), go: "quests", hot: true };
   if (state.orders.some(orderReady)) return { text: t("goalDeliver"), go: "orders", hot: true };
@@ -447,6 +452,9 @@ function updateGoal() {
   const strip = $("#goal"); if (!strip) return;
   const g = nextGoal(); if (strip.dataset.t !== g.text) { strip.dataset.t = g.text; $("#goal-text").textContent = g.text; }
   strip.dataset.go = g.go; strip.classList.toggle("hot", Boolean(g.hot));
+  const sk = $("#guide-skip"); if (sk) sk.style.display = guideActive() && !state.levelRun ? "" : "none";
+  updateHand();
+  document.querySelector(".navrail")?.classList.toggle("early", !state.levelRun && state.stats.delivered < 3 && state.level < 3); // Upgrades and Town appear after a few deliveries
   const boost = $("#boost"); if (!boost) return;
   const left = state.boostUntil - Date.now();
   boost.style.display = left > 0 ? "" : "none"; // timer only: ad buttons never sit on the active gameplay screen
@@ -456,7 +464,7 @@ function updateGoal() {
 async function boostClick() {
   if (Date.now() < state.boostUntil && state.boostUntil - Date.now() > 8 * 60e3) return toast(t("boostMax"));
   const btn = $("#boost"); btn.disabled = true;
-  if (await sdk.rewardedAd()) { startBoost(120); toast("x2 +2:00"); audio.play("levelup"); } else toast(t("adFailed"));
+  if (await sdk.rewardedAd()) { startBoost(120); toast("x2 +2:00"); audio.play("levelup"); } else adFail();
   btn.disabled = false;
 }
 
@@ -580,7 +588,7 @@ POPUPS.levelEnd = ({ win, stars, rewards, n, diff, chapterDone, left }) => {
     bind: (body, entry) => {
       const toMap = () => { closeModal(entry); leaveLevel(); renderMap(); if (chapterDone) dialogue(STORY.outro[chapterDone - 1], () => { if (chapterDone === 5) toast(t("storyEnd")); }); };
       body.querySelector("[data-map]").addEventListener("click", toMap);
-      body.querySelector("[data-cont]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd() && state.levelRun) { state.levelRun.spawnsLeft += 5; state.levelRun.over = false; closeModal(entry); refreshLevelHUD(); } else { toast(t("adFailed")); btn.disabled = false; } });
+      body.querySelector("[data-cont]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd() && state.levelRun) { state.levelRun.spawnsLeft += 5; state.levelRun.over = false; closeModal(entry); refreshLevelHUD(); } else { adFail(); btn.disabled = false; } });
       body.querySelector("[data-retry]")?.addEventListener("click", () => { closeModal(entry); leaveLevel(); enterLevel(n, diff); renderLevelScreen(); });
       body.querySelector("[data-nextlv]")?.addEventListener("click", () => { closeModal(entry); leaveLevel(); if (chapterDone) { renderMap(); dialogue(STORY.outro[chapterDone - 1], () => levelIntro(n + 1)); } else { levelIntro(n + 1); renderMap(); } });
     } }));
@@ -675,8 +683,33 @@ function bindCast() {
     b.classList.remove("hop"); void b.offsetWidth; b.classList.add("hop");
   }));
 }
+// Straight onto the board: no story or guide popups. The goal strip and an animated hand teach the first merge.
+function startFactory() {
+  renderBoardScreen();
+  if (!state.seenIntro) { state.seenIntro = true; persist(); }
+  if (guideActive() && !state.guide.welcomed) { state.guide.welcomed = true; persist(); }
+}
+function skipGuide() { if (!guideActive()) return; state.guide.done = true; persist(); removeHand(); refreshHUD(); }
+let hand = null;
+function removeHand() { hand?.anim?.cancel(); hand?.el.remove(); hand = null; }
+// Animated "drag this onto that" hand while the guide waits for the first merge.
+function updateHand() {
+  const want = screen === "board" && guideActive() && state.guide.step === 0 && !state.levelRun && !modals.length && !drag;
+  if (!want) { if (hand) removeHand(); return; }
+  if (hand) return;
+  const seen = new Map(); let pair = null;
+  for (let i = 0; i < unlockedCells() && !pair; i += 1) { const lv = state.board[i]; if (!lv || lv >= 8) continue; if (seen.has(lv)) pair = [seen.get(lv), i]; else seen.set(lv, i); }
+  if (!pair) return;
+  const a = document.querySelector(`.ui-cell[data-index="${pair[0]}"]`)?.getBoundingClientRect(); const b = document.querySelector(`.ui-cell[data-index="${pair[1]}"]`)?.getBoundingClientRect();
+  if (!a || !b) return;
+  const el = document.createElement("div"); el.className = "guide-hand"; el.setAttribute("aria-hidden", "true"); el.textContent = "👆";
+  const ax = a.left + a.width / 2, ay = a.top + a.height / 2, bx = b.left + b.width / 2, by = b.top + b.height / 2;
+  document.body.appendChild(el);
+  const anim = el.animate([{ transform: `translate(${ax}px, ${ay}px) scale(1)`, opacity: 0 }, { transform: `translate(${ax}px, ${ay}px) scale(.85)`, opacity: 1, offset: .15 }, { transform: `translate(${bx}px, ${by}px) scale(.85)`, opacity: 1, offset: .75 }, { transform: `translate(${bx}px, ${by}px) scale(1)`, opacity: 0 }], { duration: 1800, iterations: Infinity, easing: "ease-in-out" });
+  hand = { el, anim };
+}
 function renderMenu() {
-  screen = "menu";
+  screen = "menu"; removeHand();
   $("#ui").innerHTML = `<div class="shell menu">${topbarHTML()}${logoHTML()}<div class="stage">${castHTML()}<div class="town-art" aria-hidden="true">${Object.keys(BUILDINGS).map((k) => `<span class="town-pic ${k} ${buildingLevel(k) ? "" : "gray"}"></span>`).join("")}</div><div class="restored">${t("restored")}: <b>${restoredPercent()}%</b></div></div>
     <button class="play-cta" id="play">${t("play")}<small>${t("modeFactory")}</small></button>
     <button class="quest-cta" id="quest">${ico("scroll")}<span>${t("modeQuest")}</span><small>${t("pages")} ${state.story.pages}/5</small></button>
@@ -686,7 +719,7 @@ function renderMenu() {
       <button class="card" id="m-settings">${ico("settings")}<span>${t("settings")}</span></button></div>
     <div class="menu-level">${t("level")} ${state.level}${state.prestige.sprinkles ? ` · <span class="ico sparkle"></span> ${state.prestige.sprinkles}` : ""}</div></div>`;
   bindTop();
-  $("#play").addEventListener("click", () => { audio.play("click"); renderBoardScreen(); if (!state.seenIntro) { state.seenIntro = true; persist(); showPopup("intro"); } if (guideActive() && !state.guide.welcomed) { state.guide.welcomed = true; persist(); showPopup("guideWelcome"); } });
+  $("#play").addEventListener("click", () => { audio.play("click"); startFactory(); });
   bindCast();
   $("#quest").addEventListener("click", () => { audio.play("click"); renderMap(); });
   $("#m-shop").addEventListener("click", shopPanel);
@@ -703,13 +736,14 @@ function renderBoardScreen() {
     <div class="levelbar"><span>${t("level")} <b id="lvl">${state.level}</b></span><div class="xp"><div id="xpfill"></div></div><span>${icon("star")}<b id="stars">${state.stars}</b></span><div class="income-chip"><span class="ico bolt"></span> <b id="income">x${coinMult().toFixed(2)}</b><small>${t("coinsLabel")}</small></div></div>
     <button class="warn-banner" id="event-banner" style="display:none"><span id="ev-face"></span><b id="ev-text"></b><span class="defend-pill">${t("defend")}</span></button>
     <div class="side-logo">${logoHTML()}</div><div class="order-card" id="oc"></div>
-    <div class="goal-row"><button class="goal-strip" id="goal"><span class="ico scroll goal-icon"></span><span id="goal-text"></span></button><span class="boost-btn on" id="boost" style="display:none"></span></div>
+    <div class="goal-row"><button class="goal-strip" id="goal"><span class="ico scroll goal-icon"></span><span id="goal-text"></span></button><button class="guide-skip" id="guide-skip" style="display:none">${t("guideSkip")}</button><span class="boost-btn on" id="boost" style="display:none"></span></div>
     <div class="actionbar"><button class="icon-button" id="home" aria-label="${t("back")}">${ico("back")}</button><button class="primary" id="spawn"></button><div class="sell-zone" id="sell-zone"><span class="icon coin"></span><span>${t("sell")} <b id="sell-val"></b></span></div>
       <button class="gift-btn" id="gift" aria-label="${t("gift")}"><span class="ico giftc"></span><small id="gift-t"></small></button></div>
     <nav class="navrail"><button class="nav-button" id="n-shop">${ico("shop")}<span>${t("shop")}</span></button><button class="nav-button" id="n-up">${ico("build")}<span>${t("upgrades")}</span></button><button class="nav-button" id="n-town">${ico("town")}<span>${t("town")}</span><i class="badge" id="town-badge"></i></button>
       <button class="nav-button" id="n-orders">${ico("quests")}<span>${t("orders")}</span><i class="badge" id="order-badge"></i></button></nav></div></div>`;
   bindTop();
   $("#spawn").addEventListener("click", spawn);
+  $("#guide-skip").addEventListener("click", skipGuide);
   $("#gift").addEventListener("click", claimGift);
   $("#home").addEventListener("click", () => { closeAllPanels(); renderMenu(); });
   $("#n-shop").addEventListener("click", shopPanel);
@@ -818,9 +852,10 @@ export function showMenu() {
   if (!state.settings.lang) state.settings.lang = detectLang();
   setLang(state.settings.lang); document.documentElement.lang = state.settings.lang;
   audio.configure(state.settings); setHaptics(state.settings.haptics !== false);
-  renderMenu();
+  if (!state.seenIntro && guideActive() && !state.levelRun) startFactory(); else renderMenu();
   persist();
   nextPopup();
 }
 // Music may only start after a user gesture.
-document.addEventListener("pointerdown", () => audio.syncMusic(), { once: true });
+// iOS only unlocks audio from click/touchend, so try on each until the music is allowed to start.
+["pointerdown", "touchend", "click"].forEach((ev) => document.addEventListener(ev, () => audio.syncMusic(), { passive: true }));
