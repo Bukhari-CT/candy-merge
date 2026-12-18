@@ -6,13 +6,16 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test:sour-patch": "node --test tests/sour-patch-rules.test.js tests/tutorial-step4.test.js tests/boss-fight.test.js tests/quest-double.test.js",
+    "test:sour-patch": "node --test tests/sour-patch-rules.test.js tests/tutorial-step4.test.js tests/boss-fight.test.js tests/quest-double.test.js tests/sdk-gamemonetize.test.js",
     "report:sour-patch": "node tools/report-sour-patch-bot.js",
     "preview": "vite preview",
     "build:playgama": "PLATFORM=playgama vite build --outDir dist-playgama --emptyOutDir",
+    "build:gamemonetize": "PLATFORM=gamemonetize vite build --outDir dist-gamemonetize --emptyOutDir",
+    "zip:gamemonetize": "npm run build:gamemonetize && cd dist-gamemonetize && rm -f ../sweet-merge-factory-gamemonetize.zip && zip -qr ../sweet-merge-factory-gamemonetize.zip .",
     "lint": "eslint src",
     "prebuild": "npm run lint",
     "prebuild:playgama": "npm run lint",
+    "prebuild:gamemonetize": "npm run lint",
     "test:e2e": "node tests/e2e/run.mjs",
     "test": "npm run test:sour-patch && npm run test:e2e"
   },

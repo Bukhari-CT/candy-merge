@@ -1,6 +1,7 @@
 // Thin CrazyGames SDK v3 adapter. Every call is a safe no-op when the SDK is absent.
 // The build picks one adapter: __PLATFORM__ is set by vite.config.js ("crazygames" by default, "playgama" for the Playgama build).
 import { playgamaSdk } from "./sdk-playgama.js";
+import { gamemonetizeSdk } from "./sdk-gamemonetize.js";
 import { FEATURES } from "./features.js";
 import { track } from "./telemetry.js";
 import { step4Active } from "./tutorial-patch.js";
@@ -64,7 +65,9 @@ const crazygamesSdk = {
   setData(key, value) { try { if (ready) sdkRoot().data.setItem(key, value); } catch { /* ignore */ } },
 };
 
-const selectedSdk = __PLATFORM__ === "playgama" ? playgamaSdk : crazygamesSdk;
+const selectedSdk = __PLATFORM__ === "playgama" ? playgamaSdk : __PLATFORM__ === "gamemonetize" ? gamemonetizeSdk : crazygamesSdk;
+// Interstitials can be available without rewarded ads (GameMonetize has no rewarded ads).
+const interstitialsOn = () => selectedSdk.interstitialsAvailable ?? selectedSdk.adsAvailable;
 const sessionStartedAt = Date.now();
 let lastSharedMid = -Infinity;
 let lastRewardedDone = -Infinity;
@@ -82,8 +85,8 @@ export const sdk = {
     if (bossBlocksAds()) { track("ad_opportunity", { placement: "interstitial", shown: false, reason: "boss_fight" }); return false; } // never over a boss fight
     const now = Date.now();
     const eligible = interstitialEligible({ now, sessionStartedAt, lastInterstitialAt: lastSharedMid, lastRewardedDoneAt: lastRewardedDone }, FEATURES);
-    track("ad_opportunity", { placement: "interstitial", shown: Boolean(eligible && selectedSdk.adsAvailable) });
-    if (!eligible || !selectedSdk.adsAvailable) return false;
+    track("ad_opportunity", { placement: "interstitial", shown: Boolean(eligible && interstitialsOn()) });
+    if (!eligible || !interstitialsOn()) return false;
     if (FEATURES.sharedInterstitialLimiter) lastSharedMid = now;
     return selectedSdk.midgameAd();
   },

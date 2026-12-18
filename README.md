@@ -116,3 +116,7 @@ Automated checks used during development (headless Chrome, not in the repo): fir
 - Opening: first 6 spawns are free and the first 5 order payouts are x2.5; level-up and early candy discoveries use a toast, only milestones use a popup.
 - **No idle income:** coins come only from actions: merging (small bonus), selling (drag a candy to the Sell button; low tiers sell below cost, high tiers above), orders (1.5x list value), monsters, quests. Spawn is free when broke with <3 candies, so nothing soft-locks.
 - **Optional ad moments** (always with a non-ad alternative, never on the live board): factory fire (watch ad / pay 3 gems / tap flames), double order coins, continue a failed Quest level (+5 spawns), daily reward x2, Coin Boost x2 (Shop), double monster rewards.
+
+## GameMonetize build
+
+`GAMEMONETIZE_GAME_ID=<id from your dashboard> npm run zip:gamemonetize` builds `dist-gamemonetize/` and zips it (`sweet-merge-factory-gamemonetize.zip`, `index.html` at the root). The build contains only the GameMonetize SDK (`src/sdk-gamemonetize.js`, injected at runtime), no CrazyGames or Playgama code path. The GameMonetize SDK has interstitial ads only (`sdk.showBanner`), so all rewarded buttons are hidden in this build and progress is saved in `localStorage`. Interstitials still go through the shared limiter (90 s into the session, 180 s apart, never inside a level). QA: `node tools/qa/gamemonetize-check.mjs`.

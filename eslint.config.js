@@ -4,7 +4,7 @@ export default [
   { ignores: ["dist/**", "dist-*/**", "submission/**", "node_modules/**"] },
   {
     files: ["src/**/*.js"],
-    languageOptions: { ecmaVersion: 2023, sourceType: "module", globals: { ...browser, __PLATFORM__: "readonly" } },
+    languageOptions: { ecmaVersion: 2023, sourceType: "module", globals: { ...browser, __PLATFORM__: "readonly", __GAMEMONETIZE_GAME_ID__: "readonly" } },
     rules: { "no-undef": "warn", "no-unused-vars": ["warn", { args: "none", caughtErrors: "none" }] },
   },
 ];
