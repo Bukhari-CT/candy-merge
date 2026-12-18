@@ -5,6 +5,7 @@
 - Shared interstitial limiter (90 s session delay, 180 s spacing, 90 s after a completed rewarded ad, none inside a level).
 - Local diagnostics (`?debug=1`, "Copy diagnostics").
 - Fixes: `goalMet` import (ReferenceError in the Quest HUD), "Next level" on the win screen now opens the next level intro.
+- Fix: the game hung on the loading screen when `localStorage` throws (blocked/sandboxed iframes); `loadState` now tolerates it.
 - Both builds: CrazyGames (`npm run build`) and Playgama (`npm run build:playgama`).
 
 ## Flagged off in production (on in staging)

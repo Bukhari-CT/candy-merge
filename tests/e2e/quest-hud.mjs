@@ -15,6 +15,7 @@ while (guard < 60) {
   await page.click("#lv-spawn"); await page.waitForTimeout(80);
 }
 await mergeLowest(page, 7); await page.waitForTimeout(900); // out of spawns: finish any pairs so the level can end
+await page.waitForSelector(".modal-backdrop", { timeout: 4000 }).catch(() => {}); // the result popup opens shortly after the last merge settles
 seen[0] = { ...(seen[0] || {}), spawnsText: await page.locator("#lv-spawns").textContent(), label: await page.locator("#lv-spawn").textContent(), endPopup: await page.locator(".modal-backdrop").count() };
 await browser.close();
 const fails = [];
