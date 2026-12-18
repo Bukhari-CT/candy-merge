@@ -660,7 +660,7 @@ POPUPS.levelEnd = ({ win, stars, rewards, n, diff, chapterDone, left }) => {
       body.querySelector("[data-map]").addEventListener("click", async () => { if (win) await maybeBetweenLevelAd(n); toMap(); });
       body.querySelector("[data-cont]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd() && state.levelRun) { state.levelRun.spawnsLeft += 5; state.levelRun.over = false; closeModal(entry); refreshLevelHUD(); } else { adFail(); btn.disabled = false; } });
       body.querySelector("[data-retry]")?.addEventListener("click", () => { closeModal(entry); leaveLevel(); enterLevel(n, diff); renderLevelScreen(); });
-      body.querySelector("[data-nextlv]")?.addEventListener("click", async () => { await maybeBetweenLevelAd(n); closeModal(entry); leaveLevel(); if (chapterDone) { renderMap(); dialogue(STORY.outro[chapterDone - 1], () => levelIntro(n + 1)); } else { levelIntro(n + 1); renderMap(); } });
+      body.querySelector("[data-nextlv]")?.addEventListener("click", async () => { await maybeBetweenLevelAd(n); closeModal(entry); leaveLevel(); if (chapterDone) { renderMap(); dialogue(STORY.outro[chapterDone - 1], () => levelIntro(n + 1)); } else { renderMap(); levelIntro(n + 1); } }); // map first: renderMap() closes every open panel, so the intro must open after it
     } }));
 };
 
