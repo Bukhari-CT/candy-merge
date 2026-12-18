@@ -14,6 +14,8 @@ export async function serveBuild(mode, platform = "crazygames") {
   const url = server.resolvedUrls.local[0];
   return { url: `${url}?debug=1`, close: async () => { await server.close(); fs.rmSync(outDir, { recursive: true, force: true }); } };
 }
+// The real platform SDK scripts are blocked so the mock below is the only SDK the page sees (and tests never touch the network).
+export const blockPlatformSdk = (ctx) => ctx.route(/sdk\.crazygames\.com|bridge\.playgama\.com/, (route) => route.abort());
 export const launch = () => chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ["--no-sandbox"] } : { channel: process.env.PW_CHANNEL || "chrome", args: ["--no-sandbox"] });
 
 // A platform SDK mock where rewarded ads complete, unless window.__adFail is set. window.__ads records every request type.
@@ -24,12 +26,12 @@ export const sdkMock = () => {
 
 // A saved game with every Quest level unlocked and the welcome guide finished, taken from a real first load.
 export async function seedSave(browser, url) {
-  const page = await (await browser.newContext()).newPage(); await page.addInitScript(sdkMock); await page.goto(url); await page.waitForSelector(".ui-cell");
+  const c0 = await browser.newContext(); await blockPlatformSdk(c0); const page = await c0.newPage(); await page.addInitScript(sdkMock); await page.goto(url); await page.waitForSelector(".ui-cell");
   const seed = await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("sweet-merge-babylon-v1")); s.levels.unlocked = 30; s.guide.done = true; s.seenIntro = true; return JSON.stringify(s); });
   await page.context().close(); return seed;
 }
 export async function newGamePage(browser, url, seed, viewport = { width: 907, height: 510 }, extra = {}) {
-  const ctx = await browser.newContext({ viewport, ...extra });
+  const ctx = await browser.newContext({ viewport, ...extra }); await blockPlatformSdk(ctx);
   await ctx.addInitScript((v) => { if (!localStorage.__seeded) { localStorage.setItem("sweet-merge-babylon-v1", v); localStorage.__seeded = "1"; } }, seed); await ctx.addInitScript(sdkMock);
   const page = await ctx.newPage(); const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(url); await page.waitForSelector("#play"); return { page, ctx, errors };
