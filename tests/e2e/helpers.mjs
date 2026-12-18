@@ -42,5 +42,5 @@ export async function dragCells(page, a, b) {
   const [ax, ay] = await c(a); const [bx, by] = await c(b); await page.mouse.move(ax, ay); await page.mouse.down(); await page.mouse.move(bx, by, { steps: 4 }); await page.mouse.up(); await page.waitForTimeout(70);
 }
 // Merge pairs of tier <= max, lowest tier first, until none are left.
-export async function mergeLowest(page, max = 7) { for (;;) { const bd = await boardOf(page); let pair = null; for (let t = 1; t <= max && !pair; t += 1) { const idx = bd.map((v, i) => (v === t ? i : -1)).filter((i) => i >= 0); if (idx.length > 1) pair = [idx[0], idx[1]]; } if (!pair) return; await dragCells(page, ...pair); } }
+export async function mergeLowest(page, max = 7) { for (let guard = 0; guard < 60; guard += 1) { if (await page.locator(".modal-backdrop").count()) return; const bd = await boardOf(page); let pair = null; for (let t = 1; t <= max && !pair; t += 1) { const idx = bd.map((v, i) => (v === t ? i : -1)).filter((i) => i >= 0); if (idx.length > 1) pair = [idx[0], idx[1]]; } if (!pair) return; await dragCells(page, ...pair); } }
 export const check = (fails, cond, msg) => { if (!cond) fails.push(msg); };

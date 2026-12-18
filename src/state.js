@@ -127,7 +127,8 @@ export const resetState = () => { const guideDone = Boolean(state.guide?.done); 
 
 // Picks the newest save between localStorage and the platform data module.
 export async function loadState() {
-  const local = parse(localStorage.getItem(STORAGE_KEY));
+  let local = null;
+  try { local = parse(localStorage.getItem(STORAGE_KEY)); } catch { /* storage blocked (sandboxed or third-party iframe): start from the platform data or a fresh save */ }
   const remote = parse(await sdk.getData(STORAGE_KEY));
   const best = [local, remote].filter(Boolean).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0))[0];
   state = best ? migrate(best) : defaultState();

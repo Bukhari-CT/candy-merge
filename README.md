@@ -63,7 +63,31 @@ The deployable output is `dist/` and is a static site suitable for CrazyGames ho
 
 Once the platform reports ads as off (for example during CrazyGames Basic Launch, or with an ad blocker) every ad button is hidden (`body.no-ads`), with no "ad failed" message.
 
+## Feature flags and ad behaviour
+
+Flags live in `src/features.js`. Four are **staging-on, production-off** (`import.meta.env.MODE === "staging"`); `npm run build` and `npm run build:playgama` use the production mode, so they are off there:
+
+| Flag | Production | Staging | What it does |
+| --- | --- | --- | --- |
+| `sourPatch` | off | on | Sour patches on Quest levels (Phase 2) |
+| `tutorialStep4` | off | on | First sour patch after the welcome guide (needs `sourPatch`) |
+| `bossInput` | off | on | Boss levels 6/12/18/24/30 need player taps |
+| `questDoubleReward` | off | on | "Double coins (ad)" on the Quest win screen |
+
+Always on (Phase 1): Quest HUD refresh, shared interstitial limiter, Quest Hint, pre-fail offer, local diagnostics (`?debug=1`).
+
+Build a staging bundle: `npx vite build --mode staging` (add `PLATFORM=playgama` for the Playgama adapter). Print the effective flags per mode: `node tools/qa/flags.mjs`.
+
+Ads: interstitials only through the platform SDK; never in the first 90 s of a session, never within 180 s of the previous interstitial, never within 90 s after a completed rewarded ad, never inside a Quest level, and never during tutorial step 4 or a boss fight. Rewards are granted only when the SDK reports a completed ad; failure or closing pays nothing.
+
 ## Testing
+
+- `npm run lint`: ESLint (`no-undef`, `no-unused-vars` as warnings); runs before both builds.
+- `npm run test:sour-patch`: unit tests (sour-patch rules, tutorial step 4, boss fight, quest double reward, ad limiter timeline).
+- `npm run test:e2e`: headless Chrome via `playwright-core` (uses system Chrome; set `PW_CHANNEL` or `CHROME=/path/to/chrome` to change). Builds staging and production and runs the Quest HUD and Quest win screen checks with a mocked SDK.
+- `npm run test`: both of the above.
+- `npm run report:sour-patch`: report-only bot, clear rate per Quest level with and without patches. `node tools/report-boss-fight.js`: boss HP and tap math.
+- Release QA scripts in `tools/qa/`: `flags.mjs`, `static-audit.mjs`, `i18n-audit.mjs`, `sdk-paths.mjs`, `viewports.mjs`. See `RELEASE_NOTES.md`.
 
 Local development:
 
