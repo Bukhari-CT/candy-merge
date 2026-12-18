@@ -3,7 +3,7 @@ import { FEATURES } from "./features.js";
 import { isSourBlocked } from "./sour-patch-rules.js";
 import { track } from "./telemetry.js";
 import { portrait } from "./characters.js";
-import { SPEAKERS, STORY, PER_CHAPTER, goalProgress, levelDef } from "./levels.js";
+import { SPEAKERS, STORY, PER_CHAPTER, goalMet, goalProgress, levelDef } from "./levels.js";
 import { burst, cellCenter, floatText, setHaptics, vibrate } from "./fx.js";
 import { sdk } from "./sdk.js";
 import { LANGS, detectLang, getLang, itemName, setLang, t } from "./i18n.js";
