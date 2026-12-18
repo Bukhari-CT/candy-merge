@@ -9,7 +9,7 @@ import { sdk } from "./sdk.js";
 import { t, itemName } from "./i18n.js";
 import { nominalSpawn, coinMult, mergeBonus, sellValue, REBIRTH_LEVEL, TROPHY_FAMILIES, TROPHY_GEMS, START_BOARD, canRebirth, rebirthGain, trophyTier } from "./state.js";
 import { CHAPTERS, PER_CHAPTER, TOTAL_LEVELS, DIFFS, goalMet, hasPair, levelDef, rewardsFor as levelRewards, starsFor as levelStars } from "./levels.js";
-import { QUEST_TYPES, BONUS_CHEST, trackQuest, AD_COOLDOWN_MS, BUILDINGS, CUSTOMERS, DAILY, buildingLevel, buildingPrice, buildingUnlocked, customerStage, giftCooldown, giftLevel, orderPayout, freeCell, unlockedCells, unlocksAt, MAX_LEVEL, UPGRADES, clamp, dailyAvailable, dailyNextDay, ensureOrders, makeOrder, orderXp, orderReady, persist, spawnCost, state, todayKey, xpNeeded } from "./state.js";
+import { QUEST_TYPES, BONUS_CHEST, trackQuest, AD_COOLDOWN_MS, BUILDINGS, CUSTOMERS, DAILY, buildingLevel, buildingPrice, buildingUnlocked, customerStage, giftCooldown, giftLevel, orderPayout, freeCell, unlockedCells, unlocksAt, MAX_LEVEL, UPGRADES, dailyAvailable, dailyNextDay, ensureOrders, makeOrder, orderXp, orderReady, persist, spawnCost, state, todayKey, xpNeeded } from "./state.js";
 
 // UI and board rendering register themselves here so game rules stay free of DOM code.
 export const hooks = { renderItem() {}, refresh() {}, popup() {}, toast() {}, layout() {}, patchCleared() {}, bossPending() {} };
@@ -183,7 +183,7 @@ export function deliverOrder(index = state.orderIndex) {
   state.orders[index] = makeOrder(); ensureOrders();
   audio.play("reward");
   hooks.popup("order", { order, payout, newStage });
-  for (const [key, def] of Object.entries(BUILDINGS)) if (starsBefore < def.stars && state.stars >= def.stars) hooks.toast(`${t(def.name)} ${t("canRestore")}`);
+  for (const def of Object.values(BUILDINGS)) if (starsBefore < def.stars && state.stars >= def.stars) hooks.toast(`${t(def.name)} ${t("canRestore")}`);
   addXp(orderXp(order));
   persist(); hooks.refresh();
   return true;

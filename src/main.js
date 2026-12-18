@@ -1,7 +1,7 @@
 import "./style.css";
 import { sdk } from "./sdk.js";
 import { startLoading, setProgress, showMenu, initUi, refreshHUD } from "./ui.js";
-import { SIZE, START_BOARD, ensureOrders, loadState, persist, state } from "./state.js";
+import { START_BOARD, ensureOrders, loadState, persist, state } from "./state.js";
 import { track, elapsedSeconds, installDiagnosticsPanel } from "./telemetry.js";
 
 // The painted DOM board is the visible and interactive layer. Set SHOW_3D to true to bring back the Babylon scene (needs WebGL).

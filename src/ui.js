@@ -7,8 +7,8 @@ import { SPEAKERS, STORY, PER_CHAPTER, goalMet, goalProgress, levelDef } from ".
 import { burst, cellCenter, floatText, setHaptics, vibrate } from "./fx.js";
 import { sdk } from "./sdk.js";
 import { LANGS, detectLang, getLang, itemName, setLang, t } from "./i18n.js";
-import { robber, startRobber, catchRobber, robberTick, stolenAmount, robberBounty, ROBBER_GEM_COST, fire, fireActive, startFire, extinguishAll, douse, fireTick, FIRE_GEM_COST, sellCandy, claimTrophy, rebirth, canRebirth, rebirthGain, REBIRTH_LEVEL, enterLevel, leaveLevel, CHAPTERS, DIFFS, TOTAL_LEVELS, claimQuest, claimQuestBonus, startBoost, addXp, restoreBuilding, AD_GEMS, EXCHANGE, adWait, buyUpgrade, claimDaily, claimGift, deliverOrder, exchange, hooks, mergeOrSwap, releaseStep4IfBlocked, bossWon, spawn, upgradePrice, watchAdForGems } from "./actions.js";
-import { EVENT, MONSTERS, bestSquad, endEvent, eventTick, makeMonster, powerOf, rewardsFor, startBattle, starsFor, stepBattle, tapBattle, topCandies, warnLeft } from "./event.js";
+import { robber, startRobber, catchRobber, robberTick, stolenAmount, ROBBER_GEM_COST, fire, fireActive, startFire, extinguishAll, douse, fireTick, FIRE_GEM_COST, sellCandy, claimTrophy, rebirth, canRebirth, rebirthGain, REBIRTH_LEVEL, enterLevel, leaveLevel, CHAPTERS, DIFFS, TOTAL_LEVELS, claimQuest, claimQuestBonus, startBoost, addXp, restoreBuilding, AD_GEMS, EXCHANGE, adWait, buyUpgrade, claimDaily, claimGift, deliverOrder, exchange, hooks, mergeOrSwap, releaseStep4IfBlocked, bossWon, spawn, upgradePrice, watchAdForGems } from "./actions.js";
+import { EVENT, bestSquad, endEvent, eventTick, makeMonster, powerOf, rewardsFor, startBattle, starsFor, stepBattle, tapBattle, topCandies, warnLeft } from "./event.js";
 import { coinMult, nominalSpawn, sellValue, SPRINKLE_BONUS, TROPHY_FAMILIES, TROPHY_GEMS, trophyTier, trophiesClaimable, restoredPercent, BONUS_CHEST, QUEST_TYPES, ensureQuests, msToTomorrow, questsClaimable, trackQuest } from "./state.js";
 import { giftCooldown } from "./state.js";
 import { advanceGuide, guideActive, guideText } from "./guide.js";
@@ -273,7 +273,6 @@ function settingsPanel() {
 
 /* ---------- sour-monster event ---------- */
 let phase = "prep"; let battle = null; let squad = []; let rush = false; let evEntry = null; let evTimer = null; let evResult = null;
-const stopBattleTimer = () => { clearInterval(evTimer); evTimer = null; battle = null; phase = "prep"; evResult = null; evEntry = null; };
 const mmss = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`;
 
 function defendPanel() {
@@ -354,7 +353,6 @@ function evResultView() {
       body.querySelector("[data-double]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd()) { state.coins += r.rewards.coins; state.gems += r.rewards.gems; r.doubled = true; persist(); hooks.refresh(); paintModal(entry, true); } else { adFail(); btn.disabled = false; } });
     } };
 }
-let lastEventState = "";
 function updateEventBanner() {
   const banner = $("#event-banner"); if (!banner) return;
   const idle = eventsMayRun({ screen, modalCount: modals.length, inQuest: Boolean(state.levelRun), step4: step4Active() });
@@ -489,12 +487,6 @@ function updateGoal() {
   const label = left > 0 ? `${ico("bolt")} x2 ${mmss(left)}` : ""; if (boost.dataset.t !== label) { boost.dataset.t = label; boost.innerHTML = label; }
   boost.classList.toggle("on", left > 0);
 }
-async function boostClick() {
-  if (Date.now() < state.boostUntil && state.boostUntil - Date.now() > 8 * 60e3) return toast(t("boostMax"));
-  const btn = $("#boost"); btn.disabled = true;
-  if (await sdk.rewardedAd()) { startBoost(120); toast("x2 +2:00"); audio.play("levelup"); } else adFail();
-  btn.disabled = false;
-}
 
 function updateGift() {
   const btn = $("#gift"); if (!btn) return;
@@ -564,7 +556,6 @@ function dialogue(lines, onDone) {
 }
 const starRow = (n, size = "") => `<span class="mini-stars ${size}">${[0, 1, 2].map((i) => icon(i < n ? "star" : "empty-star")).join("")}</span>`;
 const levelStars = (n) => state.levels.stars[String(n)] || 0;
-const goalText = (def) => def.goal.map((g) => g.type === "sweeten" ? `${g.qty} ${t("questSweeten")}` : `${g.qty}× ${itemName(g.level)}`).join(" + ");
 
 function renderMap() {
   screen = "map"; closeAllPanels();

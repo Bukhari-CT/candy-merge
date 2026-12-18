@@ -27,7 +27,7 @@ export const unlocksAt = (level) => {
   const list = [];
   const cells = unlockedCells(level) - unlockedCells(level - 1);
   if (cells > 0) list.push({ key: "unlockCells", n: cells });
-  for (const [key, def] of Object.entries(UPGRADES)) if (def.unlock === level && level > 1) list.push({ key: "unlockUpgrade", name: def.name });
+  for (const def of Object.values(UPGRADES)) if (def.unlock === level && level > 1) list.push({ key: "unlockUpgrade", name: def.name });
   if (orderTierCap(level) > orderTierCap(level - 1)) list.push({ key: "unlockTier", n: orderTierCap(level) });
   return list;
 };
