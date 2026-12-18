@@ -12,6 +12,7 @@ import { EVENT, MONSTERS, bestSquad, endEvent, eventTick, makeMonster, powerOf, 
 import { coinMult, nominalSpawn, sellValue, SPRINKLE_BONUS, TROPHY_FAMILIES, TROPHY_GEMS, trophyTier, trophiesClaimable, restoredPercent, BONUS_CHEST, QUEST_TYPES, ensureQuests, msToTomorrow, questsClaimable, trackQuest } from "./state.js";
 import { giftCooldown } from "./state.js";
 import { advanceGuide, guideActive, guideText } from "./guide.js";
+import { questDoubleOffer } from "./quest-double.js";
 import { bossCueOn, bossFightFor, bossTapProgress, defenderRows, bossHpLeft, bossTitle, retreatBoss, stepBoss, tapBoss, trackBossResume, trackBossStart } from "./boss-fight.js";
 import { eventsMayRun, fireDue, robberDue, step4MayStart } from "./event-gates.js";
 import { canArmStep4, endStep4, pickStep4Patch, startStep4, step4Active, step4Cell, step4Info, step4Patch, step4Targets } from "./tutorial-patch.js";
@@ -650,13 +651,21 @@ function refreshLevelHUD() {
 }
 POPUPS.levelEnd = ({ win, stars, rewards, n, diff, chapterDone, left }) => {
   const ci = Math.floor((n - 1) / PER_CHAPTER); const hero = CHAPTERS[ci].hero;
+  const dbl = questDoubleOffer(win ? rewards.coins : 0, { flag: FEATURES.questDoubleReward, win });
+  const dblShown = dbl.visible && adAvailable("quest_double"); // logs the ad opportunity once per clear
   return popup(win ? t("levelClear") : t("levelFailed"), () => ({
     html: `<div class="reaction">${portrait(win ? hero : "monsterLemon", { size: 96, mood: win ? "happy" : "sad" })}</div>
       ${win ? `${starRow(stars, "big")}<div class="reward-line">${icon("coin")} +${formatNumber(rewards.coins)} ${rewards.gems ? `${icon("gem")} +${rewards.gems}` : ""}</div><p class="sub">${t("spawnsLeft")}: ${left}</p>${chapterDone ? `<p class="friend-up">${t("pageFound")} ${chapterDone}/5! +8 ${icon("gem")} · +3% ${t("income")}</p>` : ""}`
         : `<p class="big">${t("outOfMoves")}</p>`}
+      ${dblShown && dbl.visible ? `<button class="cta ad small" data-qdouble>${icon("ad")} ${t("doubleCoins")} +${formatNumber(dbl.amount)}</button>` : ""}
       ${!win && adAvailable("quest_continue") ? `<button class="cta ad" data-cont>${icon("ad")} ${t("continueAd")}</button>` : ""}<div class="two"><button class="cta neutral" data-map>${t("map")}</button>${win && n < TOTAL_LEVELS ? `<button class="cta" data-nextlv>${t("nextLevel")}</button>` : `<button class="cta danger" data-retry>${t("replay")}</button>`}</div>`,
     bind: (body, entry) => {
       const toMap = () => { closeModal(entry); leaveLevel(); renderMap(); if (chapterDone) dialogue(STORY.outro[chapterDone - 1], () => { if (chapterDone === 5) toast(t("storyEnd")); }); };
+      body.querySelector("[data-qdouble]")?.addEventListener("click", async (e) => {
+        const btn = e.currentTarget; btn.disabled = true;
+        const extra = dbl.settle((await sdk.rewardedAd()) === true); // nothing is paid unless the SDK reported a completed ad
+        if (extra > 0) { state.coins += extra; persist(); refreshHUD(); toast(`+${formatNumber(extra)}`); btn.remove(); } else { adFail(); if (btn.isConnected) btn.disabled = false; }
+      });
       body.querySelector("[data-map]").addEventListener("click", async () => { if (win) await maybeBetweenLevelAd(n); toMap(); });
       body.querySelector("[data-cont]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd() && state.levelRun) { state.levelRun.spawnsLeft += 5; state.levelRun.over = false; closeModal(entry); refreshLevelHUD(); } else { adFail(); btn.disabled = false; } });
       body.querySelector("[data-retry]")?.addEventListener("click", () => { closeModal(entry); leaveLevel(); enterLevel(n, diff); renderLevelScreen(); });

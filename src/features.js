@@ -7,6 +7,8 @@ export const FEATURES = Object.freeze({
   questPreFailOffer: true,
   interstitialSessionDelayMs: 90_000,
   interstitialCooldownMs: 180_000,
+  interstitialAfterRewardedMs: 90_000, // after a completed rewarded ad the next interstitial waits at least this long
+  questDoubleReward: import.meta.env?.MODE === "staging", // "Double coins (ad)" on the Quest win screen
   clearedLevelsForInterstitial: 2,
   questHintDurationMs: 5_000,
   questPreFailSpawnsLeft: 2,

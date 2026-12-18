@@ -5,6 +5,7 @@ import { FEATURES } from "./features.js";
 import { track } from "./telemetry.js";
 import { step4Active } from "./tutorial-patch.js";
 import { bossBlocksAds } from "./boss-ads.js";
+import { interstitialEligible } from "./ad-limiter.js";
 const sdkRoot = () => window.CrazyGames?.SDK;
 let ready = false;
 const listeners = new Set();
@@ -66,6 +67,7 @@ const crazygamesSdk = {
 const selectedSdk = __PLATFORM__ === "playgama" ? playgamaSdk : crazygamesSdk;
 const sessionStartedAt = Date.now();
 let lastSharedMid = -Infinity;
+let lastRewardedDone = -Infinity;
 export const sdk = {
   get available() { return selectedSdk.available; }, get adsAvailable() { return selectedSdk.adsAvailable; },
   get adblocked() { return selectedSdk.adblocked; }, get adPlaying() { return selectedSdk.adPlaying; },
@@ -74,12 +76,12 @@ export const sdk = {
   loadingStart: (...args) => selectedSdk.loadingStart(...args), loadingStop: (...args) => selectedSdk.loadingStop(...args),
   gameplayStart: (...args) => selectedSdk.gameplayStart(...args), gameplayStop: (...args) => selectedSdk.gameplayStop(...args),
   getData: (...args) => selectedSdk.getData(...args), setData: (...args) => selectedSdk.setData(...args),
-  rewardedAd: (...args) => selectedSdk.rewardedAd(...args),
+  async rewardedAd(...args) { const ok = await selectedSdk.rewardedAd(...args); if (ok === true) lastRewardedDone = Date.now(); return ok; },
   async midgameAd() {
     if (step4Active()) { track("ad_opportunity", { placement: "interstitial", shown: false, reason: "tutorial_step_4" }); return false; } // never over the guide
     if (bossBlocksAds()) { track("ad_opportunity", { placement: "interstitial", shown: false, reason: "boss_fight" }); return false; } // never over a boss fight
     const now = Date.now();
-    const eligible = !FEATURES.sharedInterstitialLimiter || (now - sessionStartedAt >= FEATURES.interstitialSessionDelayMs && now - lastSharedMid >= FEATURES.interstitialCooldownMs);
+    const eligible = interstitialEligible({ now, sessionStartedAt, lastInterstitialAt: lastSharedMid, lastRewardedDoneAt: lastRewardedDone }, FEATURES);
     track("ad_opportunity", { placement: "interstitial", shown: Boolean(eligible && selectedSdk.adsAvailable) });
     if (!eligible || !selectedSdk.adsAvailable) return false;
     if (FEATURES.sharedInterstitialLimiter) lastSharedMid = now;
