@@ -1,5 +1,6 @@
 // Sugarvale Quest: handcrafted-feeling levels generated from a formula (pure logic, simulated in Node).
 import { COLS, MAX_LEVEL, SIZE } from "./state.js";
+import { FEATURES } from "./features.js";
 
 export const TOTAL_LEVELS = 30;
 export const PER_CHAPTER = 6;
@@ -15,7 +16,7 @@ export const DIFFS = { relaxed: { slack: 1.6, reward: 0.7 }, normal: { slack: 1,
 const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 export const unitsOf = (level) => 2 ** (level - 1);
 
-export function levelDef(n, diff = "normal") {
+function baseLevelDef(n, diff = "normal") {
   const chapter = Math.floor((n - 1) / PER_CHAPTER); const idx = (n - 1) % PER_CHAPTER; const p = (n - 1) / (TOTAL_LEVELS - 1);
   const top = Math.min(7, 3 + Math.round(p * 4) + (idx === PER_CHAPTER - 1 ? 1 : 0));
   const patterns = [
@@ -43,11 +44,49 @@ export function levelDef(n, diff = "normal") {
   return { n, chapter, idx, goal, cells, start, spawns, hero: CHAPTERS[chapter].hero, boss: idx === PER_CHAPTER - 1 };
 }
 
-export const goalProgress = (goal, board) => goal.map((g) => ({ ...g, have: board.filter((l) => l === g.level).length }));
-export const goalMet = (goal, board) => goalProgress(goal, board).every((g) => g.have >= g.qty);
-export function hasPair(board, cells) {
+export function patchesFor(chapter, level, difficulty = "normal") {
+  if (!Number.isInteger(chapter) || !Number.isInteger(level) || level <= 1 || Math.floor((level - 1) / PER_CHAPTER) !== chapter || (level - 1) % PER_CHAPTER === PER_CHAPTER - 1) return [];
+  const cfg = FEATURES.sourPatchChapters.find((item) => item.chapter === chapter);
+  const chapterLevel = level - chapter * PER_CHAPTER;
+  if (!cfg || chapterLevel < cfg.fromLevel || chapterLevel > cfg.toLevel) return [];
+  const base = baseLevelDef(level, difficulty);
+  const candidates = [];
+  for (let cell = 0; cell < base.cells; cell += 1) if (!base.start[cell]) candidates.push(cell);
+  const rand = rng(level * 7919 + chapter * 104729 + Object.keys(DIFFS).indexOf(difficulty) * 15485863);
+  const count = cfg.patches[0] + Math.floor(rand() * (cfg.patches[1] - cfg.patches[0] + 1));
+  if (candidates.length - count < FEATURES.sourPatchMinOpenCells) return [];
+  const weakness = Math.min(...base.goal.map((goal) => goal.level));
+  const patches = [];
+  for (let i = 0; i < count; i += 1) {
+    const pick = i + Math.floor(rand() * (candidates.length - i));
+    [candidates[i], candidates[pick]] = [candidates[pick], candidates[i]];
+    const hp = cfg.hp[0] + Math.floor(rand() * (cfg.hp[1] - cfg.hp[0] + 1));
+    patches.push({ cell: candidates[i], weakness, hp });
+  }
+  return patches;
+}
+
+export function patchSpreadEvery(chapter, level) {
+  if ((level - 1) % PER_CHAPTER === PER_CHAPTER - 1) return 0;
+  return FEATURES.sourPatchChapters.find((item) => item.chapter === chapter)?.spreadEvery || 0;
+}
+
+export function levelDef(n, diff = "normal") {
+  const def = baseLevelDef(n, diff);
+  const patches = FEATURES.sourPatch ? patchesFor(def.chapter, n, diff) : [];
+  return {
+    ...def,
+    goal: patches.length ? [...def.goal.map((goal) => ({ ...goal })), { type: "sweeten", qty: patches.length }] : def.goal.map((goal) => ({ ...goal })),
+    patches,
+    spreadEvery: patches.length ? patchSpreadEvery(def.chapter, n) : 0,
+  };
+}
+
+export const goalProgress = (goal, board, run = null) => goal.map((g) => ({ ...g, have: g.type === "sweeten" ? (run?.patchesCleared || 0) : board.filter((l) => l === g.level).length }));
+export const goalMet = (goal, board, run = null) => goalProgress(goal, board, run).every((g) => g.have >= g.qty);
+export function hasPair(board, cells, sourCells = {}) {
   const seen = new Set();
-  for (let i = 0; i < cells; i += 1) { const l = board[i]; if (!l || l >= MAX_LEVEL) continue; if (seen.has(l)) return true; seen.add(l); }
+  for (let i = 0; i < cells; i += 1) { const l = board[i]; if (!l || l >= MAX_LEVEL || sourCells[i]?.sour || sourCells[i]?.fog) continue; if (seen.has(l)) return true; seen.add(l); }
   return false;
 }
 export const starsFor = (left, total) => (left / total >= 0.25 ? 3 : left / total >= 0.08 ? 2 : 1);

@@ -2,6 +2,7 @@
 // Steps are cumulative counters, so a step already met (e.g. an early delivery) counts as done.
 import { state, persist } from "./state.js";
 import { t } from "./i18n.js";
+import { track } from "./telemetry.js";
 
 export const GUIDE_REWARD = 1000;
 export const GUIDE_STEPS = [
@@ -24,7 +25,7 @@ export function advanceGuide() {
   if (!guideActive()) return null;
   const before = g.step;
   while (g.step < GUIDE_STEPS.length && GUIDE_STEPS[g.step].met()) g.step += 1;
-  if (g.step !== before) persist();
+  if (g.step !== before) { persist(); for (let step = before + 1; step <= g.step; step += 1) track(`tutorial_step_${step}`); }
   if (g.step < GUIDE_STEPS.length) return null;
   g.done = true; state.coins += GUIDE_REWARD; persist();
   return { coins: GUIDE_REWARD };

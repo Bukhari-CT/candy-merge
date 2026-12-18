@@ -2,6 +2,7 @@ import "./style.css";
 import { sdk } from "./sdk.js";
 import { startLoading, setProgress, showMenu, initUi, refreshHUD } from "./ui.js";
 import { SIZE, START_BOARD, ensureOrders, loadState, persist, state } from "./state.js";
+import { track, elapsedSeconds, installDiagnosticsPanel } from "./telemetry.js";
 
 // The painted DOM board is the visible and interactive layer. Set SHOW_3D to true to bring back the Babylon scene (needs WebGL).
 const SHOW_3D = false;
@@ -12,8 +13,10 @@ initUi({ renderItem: (...args) => board.renderItem(...args) });
 function startTimers() {
   setInterval(() => refreshHUD(), 500);
   setInterval(persist, 5000);
-  window.addEventListener("pagehide", persist);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) persist(); });
+  let ended = false;
+  const endSession = () => { if (ended) return; ended = true; track("session_end", { duration: elapsedSeconds() }); };
+  window.addEventListener("pagehide", () => { persist(); endSession(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { persist(); endSession(); } });
 }
 async function boot() {
   startLoading();
@@ -22,6 +25,13 @@ async function boot() {
   sdk.loadingStart();
   setProgress(0.25);
   await loadState();
+  const context = sdk.context || {};
+  const orientation = matchMedia("(orientation: portrait)").matches ? "portrait" : "landscape";
+  track("session_start", { deviceType: context.deviceType || (/Mobi|Android/i.test(navigator.userAgent) ? "mobile" : "desktop"), platform: context.platform || "unknown", orientation, viewport: { width: innerWidth, height: innerHeight } });
+  installDiagnosticsPanel();
+  let inputRecorded = false;
+  const firstInput = () => { if (!inputRecorded) { inputRecorded = true; track("first_input", { elapsedSeconds: elapsedSeconds() }); } };
+  ["pointerdown", "keydown", "touchstart"].forEach((eventName) => document.addEventListener(eventName, firstInput, { once: true, passive: true }));
   ensureOrders();
   if (!state.board.some(Boolean)) state.board = [...START_BOARD];
   setProgress(0.5);

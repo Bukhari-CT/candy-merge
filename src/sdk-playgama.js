@@ -42,6 +42,11 @@ export const playgamaSdk = {
   onAudioChange(fn) { listeners.add(fn); },
   // Initial state comes from isAudioEnabled; later changes arrive through AUDIO_STATE_CHANGED.
   get platformMuted() { try { return bridge()?.platform?.isAudioEnabled === false; } catch { return false; } },
+  get context() {
+    const b = bridge();
+    return { deviceType: b?.device?.type || "unknown", platform: b?.platform?.id || "unknown" };
+  },
+  bridgeMessage(message, parameters) { try { if (ready) bridge().platform.sendMessage(message, parameters); } catch { /* ignore */ } },
   async init() {
     const b = bridge();
     if (!b) return;

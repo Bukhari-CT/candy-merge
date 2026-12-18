@@ -1,14 +1,19 @@
 import { audio } from "./audio.js";
+import { FEATURES } from "./features.js";
+import { isSourBlocked } from "./sour-patch-rules.js";
+import { track } from "./telemetry.js";
 import { portrait } from "./characters.js";
 import { SPEAKERS, STORY, PER_CHAPTER, goalProgress, levelDef } from "./levels.js";
 import { burst, cellCenter, floatText, setHaptics, vibrate } from "./fx.js";
 import { sdk } from "./sdk.js";
 import { LANGS, detectLang, getLang, itemName, setLang, t } from "./i18n.js";
-import { robber, startRobber, catchRobber, robberTick, stolenAmount, robberBounty, ROBBER_GEM_COST, fire, fireActive, startFire, extinguishAll, douse, fireTick, FIRE_GEM_COST, sellCandy, claimTrophy, rebirth, canRebirth, rebirthGain, REBIRTH_LEVEL, enterLevel, leaveLevel, CHAPTERS, DIFFS, TOTAL_LEVELS, claimQuest, claimQuestBonus, startBoost, addXp, restoreBuilding, AD_GEMS, EXCHANGE, adWait, buyUpgrade, claimDaily, claimGift, deliverOrder, exchange, hooks, mergeOrSwap, spawn, upgradePrice, watchAdForGems } from "./actions.js";
+import { robber, startRobber, catchRobber, robberTick, stolenAmount, robberBounty, ROBBER_GEM_COST, fire, fireActive, startFire, extinguishAll, douse, fireTick, FIRE_GEM_COST, sellCandy, claimTrophy, rebirth, canRebirth, rebirthGain, REBIRTH_LEVEL, enterLevel, leaveLevel, CHAPTERS, DIFFS, TOTAL_LEVELS, claimQuest, claimQuestBonus, startBoost, addXp, restoreBuilding, AD_GEMS, EXCHANGE, adWait, buyUpgrade, claimDaily, claimGift, deliverOrder, exchange, hooks, mergeOrSwap, releaseStep4IfBlocked, spawn, upgradePrice, watchAdForGems } from "./actions.js";
 import { EVENT, MONSTERS, bestSquad, endEvent, eventTick, makeMonster, powerOf, rewardsFor, startBattle, starsFor, stepBattle, tapBattle, topCandies, warnLeft } from "./event.js";
 import { coinMult, nominalSpawn, sellValue, SPRINKLE_BONUS, TROPHY_FAMILIES, TROPHY_GEMS, trophyTier, trophiesClaimable, restoredPercent, BONUS_CHEST, QUEST_TYPES, ensureQuests, msToTomorrow, questsClaimable, trackQuest } from "./state.js";
 import { giftCooldown } from "./state.js";
 import { advanceGuide, guideActive, guideText } from "./guide.js";
+import { eventsMayRun, fireDue, robberDue, step4MayStart } from "./event-gates.js";
+import { canArmStep4, endStep4, pickStep4Patch, startStep4, step4Active, step4Cell, step4Info, step4Patch, step4Targets } from "./tutorial-patch.js";
 import { requestLine, thanksLine } from "./state.js";
 import { LINES, GRANNY_LINES } from "./lines.js";
 import { BUILDINGS, CUSTOMERS, FRIEND_STAGES, DAILY, SIZE, buildingLevel, buildingPrice, buildingUnlocked, customerStage, orderPayout, townReadyCount, UPGRADES, cellUnlockLevel, freeCell, unlockedCells, dailyAvailable, dailyNextDay, ensureOrders, formatNumber, orderReady, persist, resetState, spawnCost, state, xpNeeded } from "./state.js";
@@ -23,6 +28,14 @@ let screen = "loading"; // loading | menu | board
 const modals = []; // stack of { el, kind, render }
 const popupQueue = [];
 let popupOpen = false;
+let levelsClearedThisSession = 0;
+let hintTimer = null;
+const adOpportunityLogged = new Set();
+function adAvailable(placement, canDisplay = true) {
+  const shown = Boolean(sdk.adsAvailable && canDisplay);
+  if (!adOpportunityLogged.has(placement)) { adOpportunityLogged.add(placement); track("ad_opportunity", { placement, shown }); }
+  return shown;
+}
 
 /* ---------- ads: hide every ad button once the platform says ads are off (Basic Launch, adblock) ---------- */
 const syncAds = () => document.body.classList.toggle("no-ads", sdk.available && !sdk.adsAvailable);
@@ -42,6 +55,16 @@ export function renderDomCell(index, pulse = false) {
   if (!cell) return;
   cell.innerHTML = "";
   const level = state.board[index];
+  const featureOn = FEATURES.sourPatch && state.levelRun;
+  const tutorial = !state.levelRun ? step4Patch(index) : null; // transient tutorial patch (never saved)
+  const blocker = featureOn ? state.levelRun.sourCells?.[index] : tutorial ? { sour: tutorial } : null;
+  cell.classList.toggle("sour-patch", Boolean(blocker?.sour)); cell.classList.toggle("sour-fog", Boolean(blocker?.fog));
+  if (blocker?.sour) {
+    const patch = blocker.sour;
+    cell.insertAdjacentHTML("beforeend", `${level ? `<span class="merge-icon merge-${level} sour-desaturate"></span>` : ""}<span class="sour-overlay">${portrait(patch.monsterKey, { size: 34 })}</span>${tutorial ? "" : `<span class="sour-weakness merge-icon merge-${patch.weakness}"></span>`}<span class="sour-pips">${"●".repeat(Math.max(0, patch.hp))}</span>`);
+    return;
+  }
+  if (blocker?.fog) { cell.insertAdjacentHTML("beforeend", `<span class="fog-overlay">✦</span>`); return; }
   if (!level) return;
   cell.insertAdjacentHTML("beforeend", `<span class="merge-icon merge-${level}${pulse ? " pulse" : ""}" role="img" aria-label="${itemName(level)}"></span><span class="level-tag">${level}</span>`);
 }
@@ -101,7 +124,7 @@ const repaintModals = () => modals.forEach((m) => paintModal(m));
 
 const unlockText = (u) => u.key === "unlockCells" ? `${u.n} ${t("unlockCells")}` : u.key === "unlockUpgrade" ? `${t(u.name)}` : `${t("unlockTier")} ${itemName(u.n)}`;
 /* ---------- popups (queued so several rewards never overlap) ---------- */
-function showPopup(type, data) { popupQueue.push({ type, data }); nextPopup(); }
+function showPopup(type, data) { if (type === "levelEnd" && data.win) levelsClearedThisSession += 1; popupQueue.push({ type, data }); nextPopup(); }
 function nextPopup() {
   if (popupOpen || screen === "loading") return;
   const item = popupQueue.shift(); if (!item) return;
@@ -110,7 +133,7 @@ function nextPopup() {
 }
 const done = (label) => `<button class="cta" data-close>${label}</button>`;
 const bindClose = (body, entry) => body.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => closeModal(entry)));
-const popup = (title, render) => openModal("popup", { title, render, closable: false });
+const popup = (title, render, onClose) => openModal("popup", { title, render, closable: false, onClose });
 const POPUPS = {
   levelup: ({ level, gems, unlocks = [] }) => popup(t("levelUp"), () => ({ html: `<div class="burst">${icon("star")}</div><p class="big">${t("newLevel")} <b>${level}</b></p><p class="reward-line">${t("levelReward")}: ${icon("gem")} +${gems}</p>
     ${unlocks.length ? `<div class="unlocks"><b>${t("unlocked")}</b>${unlocks.map((u) => `<span>${icon("lock")} ${unlockText(u)}</span>`).join("")}</div>` : ""}${done(t("continue"))}`, bind: bindClose })),
@@ -120,16 +143,16 @@ const POPUPS = {
       <div class="payout">${order.items.map((i) => `<span>${sweet(i.level, "order-item small")}×${i.qty}</span>`).join("")}</div>
       <div class="reward-line">${icon("coin")} +${payout.coins} ${payout.gems ? `${icon("gem")} +${payout.gems}` : ""}</div>
       <div class="stars">${Array.from({ length: 2 }, (_, i) => icon(i < payout.stars ? "star" : "empty-star")).join("")}</div>
-      ${done(t("nextOrder"))}${sdk.adsAvailable && payout.coins > 0 ? `<button class="cta ad small" data-double>${icon("ad")} ${t("doubleCoins")} +${formatNumber(payout.coins)}</button>` : ""}`,
+      ${done(t("nextOrder"))}${adAvailable("order_double") && payout.coins > 0 ? `<button class="cta ad small" data-double>${icon("ad")} ${t("doubleCoins")} +${formatNumber(payout.coins)}</button>` : ""}`,
     bind: (body, entry) => { bindClose(body, entry); body.querySelector("[data-double]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd()) { state.coins += payout.coins; persist(); refreshHUD(); toast(`+${formatNumber(payout.coins)}`); btn.remove(); } else { adFail(); btn.disabled = false; } }); } })); },
   guideWelcome: () => popup(t("guideTitle"), () => ({ html: `<div class="reaction">${portrait("granny", { size: 90 })}</div><p class="big">${t("guideIntro")}</p>
     <ol class="guide-steps"><li>${t("guideList1")}</li><li>${t("guideList2")}</li><li>${t("guideList3")}</li></ol>${done(t("guideStart"))}`, bind: bindClose })),
-  guideDone: ({ coins }) => popup(t("guideDoneTitle"), () => ({ html: `<div class="reaction">${portrait("granny", { size: 96 })}</div><p class="big">${t("guideDoneBody")}</p><div class="reward-line">${icon("coin")} +${formatNumber(coins)}</div>${done(t("continue"))}`, bind: bindClose })),
+  guideDone: ({ coins }) => popup(t("guideDoneTitle"), () => ({ html: `<div class="reaction">${portrait("granny", { size: 96 })}</div><p class="big">${t("guideDoneBody")}</p><div class="reward-line">${icon("coin")} +${formatNumber(coins)}</div>${done(t("continue"))}`, bind: bindClose }), () => { if (step4Phase === "armed") step4Phase = "ready"; }),
   discover: ({ level, gems }) => popup(t("discovered"), () => ({ html: `<div class="burst">${sweet(level, "order-item huge")}</div><p class="big">${itemName(level)}</p><p class="reward-line">${icon("gem")} +${gems}</p>${done(t("continue"))}`, bind: bindClose })),
   intro: () => popup(t("introTitle"), () => ({ html: `<div class="reaction">${portrait("granny", { size: 110 })}</div><p class="big">${t("introBody")}</p>${done(t("play"))}`, bind: bindClose })),
   offline: ({ seconds, reward }) => popup(t("welcomeBack"), () => ({
     html: `<p>${t("offlineFor")} <b>${fmtTime(seconds)}</b></p><p class="big">${t("offlineEarned")}</p><div class="reward-line">${icon("coin")} +${formatNumber(reward)}</div>
-      ${sdk.adsAvailable ? `<button class="cta ad" data-double>${icon("ad")} ${t("doubleAd")}</button>` : ""}${done(t("collect"))}`,
+      ${adAvailable("offline_double") ? `<button class="cta ad" data-double>${icon("ad")} ${t("doubleAd")}</button>` : ""}${done(t("collect"))}`,
     bind: (body, entry) => {
       bindClose(body, entry);
       body.querySelector("[data-double]")?.addEventListener("click", async (event) => {
@@ -172,8 +195,8 @@ function upgradesPanel() {
 function shopPanel() {
   openModal("shop", { title: t("shop"), sheet: true, render: () => ({
     html: `<div class="scroll"><h3>${t("freeSection")}</h3>
-      ${sdk.adblocked ? `<p class="sub">${t("adblockNote")}</p>` : ""}${sdk.adsAvailable ? `<div class="row free">${icon("ad")}<div class="row-main"><b>${t("adOffer")}</b><span>${t("adOfferDesc")}</span><span>${icon("gem")} +${AD_GEMS}</span></div><button class="watch" data-ad ${adWait() > 0 ? "disabled" : ""}>${adWait() > 0 ? `<small>${t("adCooldown")}</small><br><span data-adtimer></span>` : t("watchAd")}</button></div>` : ""}
-      ${sdk.adsAvailable ? `<div class="row free"><span class="ico bolt big"></span><div class="row-main"><b>${t("boostCard")}</b><span>${t("boostDesc")}</span></div><button class="watch" data-boost>${t("watchAd")}</button></div>` : ""}
+      ${sdk.adblocked ? `<p class="sub">${t("adblockNote")}</p>` : ""}${adAvailable("free_gems") ? `<div class="row free">${icon("ad")}<div class="row-main"><b>${t("adOffer")}</b><span>${t("adOfferDesc")}</span><span>${icon("gem")} +${AD_GEMS}</span></div><button class="watch" data-ad ${adWait() > 0 ? "disabled" : ""}>${adWait() > 0 ? `<small>${t("adCooldown")}</small><br><span data-adtimer></span>` : t("watchAd")}</button></div>` : ""}
+      ${adAvailable("coin_boost") ? `<div class="row free"><span class="ico bolt big"></span><div class="row-main"><b>${t("boostCard")}</b><span>${t("boostDesc")}</span></div><button class="watch" data-boost>${t("watchAd")}</button></div>` : ""}
       <h3>${t("gemPack")}</h3><p class="sub">${t("gemPackDesc")}</p>
       <div class="packs">${EXCHANGE.map((p, i) => `<div class="pack ${p.best ? "best" : ""}">${p.best ? `<div class="ribbon">${t("bestValue")}</div>` : ""}${icon("gem")}<b>${p.gems}</b><span>→ ${icon("coin")} ${formatNumber(p.coins)}</span><button class="buy" data-ex="${i}" ${state.gems < p.gems ? "disabled" : ""}>${t("buy")}</button></div>`).join("")}</div></div>`,
     bind: (body) => {
@@ -210,7 +233,7 @@ function dailyPanel() {
     return { html: `<p class="sub">${t("streak")}: <b>${state.daily.streak}</b></p><div class="calendar">${DAILY.map((r, i) => {
       const claimed = can ? i < next : i <= next - 1 || (i === next && false); const isToday = can && i === next;
       return `<div class="day ${claimed ? "claimed" : ""} ${isToday ? "today" : ""}"><small>${isToday ? t("today") : `${t("day")} ${i + 1}`}</small>${icon(i === 6 ? "gift" : "coin")}<b>${r.coins}</b>${r.gems ? `<span>${icon("gem")}${r.gems}</span>` : ""}</div>`;
-    }).join("")}</div><button class="cta" data-claim ${can ? "" : "disabled"}>${can ? t("claim") : t("claimed")}</button>${can && sdk.adsAvailable ? `<button class="cta ad" data-claim2>${icon("ad")} ${t("claimDouble")}</button>` : ""}`,
+    }).join("")}</div><button class="cta" data-claim ${can ? "" : "disabled"}>${can ? t("claim") : t("claimed")}</button>${can && adAvailable("daily_double") ? `<button class="cta ad" data-claim2>${icon("ad")} ${t("claimDouble")}</button>` : ""}`,
       bind: (body, entry) => {
         body.querySelector("[data-claim]").addEventListener("click", () => { if (claimDaily()) { toast(t("reward") + " ✓"); closeModal(entry); renderCurrent(); } });
         body.querySelector("[data-claim2]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd()) { const r = claimDaily(); if (r) { state.coins += r.coins; state.gems += r.gems || 0; persist(); refreshHUD(); toast(t("reward") + " x2"); closeModal(entry); renderCurrent(); } } else { adFail(); btn.disabled = false; } });
@@ -276,6 +299,7 @@ function evRender() {
 function beginBattle() {
   if (rush) { if (state.gems < EVENT.rushCost) { rush = false; return; } state.gems -= EVENT.rushCost; persist(); refreshHUD(); }
   battle = startBattle(state.event.monster, squad.filter((i) => state.board[i]), rush);
+  track("monster_start");
   phase = "fight"; evEntry.locked = true; evEntry.el.querySelector(".close-x")?.classList.add("hidden");
   paintModal(evEntry, true); syncGameplay();
   let last = performance.now();
@@ -305,6 +329,7 @@ function updateFight() {
 function finishBattle() {
   clearInterval(evTimer); evTimer = null;
   const stars = starsFor(battle); const rewards = rewardsFor(stars);
+  track("monster_end", { won: battle.won, stars });
   state.coins += rewards.coins; state.gems += rewards.gems; state.stars += rewards.stars;
   if (stars) { trackQuest("event"); state.event.wins += 1; state.event.best = Math.max(state.event.best, stars); state.event.monster = null; endEvent(); audio.play("levelup"); } else audio.play("error");
   persist(); addXp(rewards.xp);
@@ -319,10 +344,10 @@ function evResultView() {
     <div class="stars">${[0, 1, 2].map((i) => icon(i < r.stars ? "star" : "empty-star")).join("")}</div>
     <div class="reward-line">${icon("coin")} +${formatNumber(r.rewards.coins)} ${r.rewards.gems ? `${icon("gem")} +${r.rewards.gems}` : ""} ${r.rewards.stars ? `${icon("star")} +${r.rewards.stars}` : ""}</div>
     <div class="perf"><b>${t("performance")}</b>${bars.map((b) => `<div class="perf-row">${b.label}<div class="xp"><div style="width:${(b.dmg / total) * 100}%"></div></div><small>${Math.round(b.dmg)}</small></div>`).join("")}</div>
-    ${r.won && sdk.adsAvailable && !r.doubled ? `<button class="cta ad" data-double>${icon("ad")} ${t("doubleAd")}</button>` : ""}
+    ${r.won && adAvailable("monster_double") && !r.doubled ? `<button class="cta ad" data-double>${icon("ad")} ${t("doubleAd")}</button>` : ""}
     ${r.won ? `<button class="cta" data-done>${t("continue")}</button>` : `<div class="two"><button class="cta neutral" data-done>${t("close")}</button><button class="cta danger" data-replay>${t("replay")}</button></div>`}`,
     bind: (body, entry) => {
-      body.querySelector("[data-done]").addEventListener("click", () => { if (!r.won) endEvent(); closeModal(entry); sdk.midgameAd(); });
+      body.querySelector("[data-done]").addEventListener("click", () => { if (!r.won) endEvent(); closeModal(entry); if (r.won) sdk.midgameAd(); });
       body.querySelector("[data-replay]")?.addEventListener("click", () => { phase = "prep"; evResult = null; squad = bestSquad(state.event.monster); rush = false; paintModal(entry, true); });
       body.querySelector("[data-double]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd()) { state.coins += r.rewards.coins; state.gems += r.rewards.gems; r.doubled = true; persist(); hooks.refresh(); paintModal(entry, true); } else { adFail(); btn.disabled = false; } });
     } };
@@ -330,7 +355,7 @@ function evResultView() {
 let lastEventState = "";
 function updateEventBanner() {
   const banner = $("#event-banner"); if (!banner) return;
-  const idle = screen === "board" && !modals.length && !state.levelRun;
+  const idle = eventsMayRun({ screen, modalCount: modals.length, inQuest: Boolean(state.levelRun), step4: step4Active() });
   if (screen === "board" && !state.levelRun) { if (!modals.length) { fireSchedule(); robberSchedule(); } else { if (fireActive()) fireTick(); robberTick() !== null && clearRobberSprite(); } }
   else if (robber.active) { clearRobberSprite(); }
   if (idle) {
@@ -353,7 +378,7 @@ function fireAlert() {
   if (!fireActive()) return;
   openModal("fire", { title: t("fireTitle"), render: () => ({
     html: `<div class="fire-art"></div><p class="big">${t("fireBody")}</p>
-      ${sdk.adsAvailable ? `<button class="cta ad" data-fire-ad>${icon("ad")} ${t("fireAd")}</button>` : ""}
+      ${adAvailable("fire") ? `<button class="cta ad" data-fire-ad>${icon("ad")} ${t("fireAd")}</button>` : ""}
       <button class="cta" data-fire-gems ${state.gems < FIRE_GEM_COST ? "disabled" : ""}>${icon("gem")} ${FIRE_GEM_COST} · ${t("firePay")}</button>
       <button class="cta neutral" data-close>${t("fireSelf")}</button>`,
     bind: (body, entry) => {
@@ -365,7 +390,7 @@ function fireAlert() {
 function fireSchedule() {
   if (!nextFireAt) nextFireAt = Date.now() + 4 * 60e3;
   if (fireTick() === "out") { toast(t("fireBurnedOut")); nextFireAt = Date.now() + (10 + Math.random() * 4) * 60e3; }
-  if (!fireActive() && state.level >= 4 && Date.now() >= nextFireAt && warnLeft() === 0) { startFire(); nextFireAt = Date.now() + (10 + Math.random() * 4) * 60e3; audio.play("error", 0.4); fireAlert(); }
+  if (fireDue({ fireActive: fireActive(), step4: step4Active(), level: state.level, now: Date.now(), nextFireAt, warnLeft: warnLeft() })) { startFire(); nextFireAt = Date.now() + (10 + Math.random() * 4) * 60e3; audio.play("error", 0.4); fireAlert(); }
 }
 
 
@@ -383,7 +408,7 @@ function robberAlert() {
   if (!robber.active) return;
   openModal("robber", { title: t("robberTitle"), render: () => ({
     html: `<div class="duo">${portrait("sam", { size: 100 })}</div><p class="big">${t("robberBody")} <b>${formatNumber(stolenAmount())}</b> ${t("coinsWord")}</p>
-      ${sdk.adsAvailable ? `<button class="cta ad" data-pol-ad>${icon("ad")} ${t("policeAd")}</button>` : ""}
+      ${adAvailable("robber_police") ? `<button class="cta ad" data-pol-ad>${icon("ad")} ${t("policeAd")}</button>` : ""}
       <button class="cta" data-pol-gems ${state.gems < ROBBER_GEM_COST ? "disabled" : ""}>${icon("gem")} ${ROBBER_GEM_COST} · ${t("policePay")}</button>
       <button class="cta neutral" data-close>${t("robberSelf")}</button>`,
     bind: (body, entry) => {
@@ -407,7 +432,7 @@ function robberSchedule() {
   const lost = robberTick();
   if (lost !== null) { clearRobberSprite(); toast(lost > 0 ? `${t("robberEscaped")} -${formatNumber(lost)}` : t("robberEscaped")); nextRobberAt = Date.now() + (12 + Math.random() * 4) * 60e3; }
   if (robber.active) { if (robberEl && !document.body.contains(robberEl)) robberEl = null; if (!modals.length && (Date.now() - robberHopAt > 1700 || !robberEl)) { robberHopAt = Date.now(); hopRobber(); } return; }
-  if (state.level >= 6 && Date.now() >= nextRobberAt && !fireActive() && warnLeft() === 0) { startRobber(); nextRobberAt = Date.now() + (12 + Math.random() * 4) * 60e3; audio.play("error", 0.4); robberAlert(); }
+  if (robberDue({ step4: step4Active(), level: state.level, now: Date.now(), nextRobberAt, fireActive: fireActive(), warnLeft: warnLeft() })) { startRobber(); nextRobberAt = Date.now() + (12 + Math.random() * 4) * 60e3; audio.play("error", 0.4); robberAlert(); }
 }
 
 /* ---------- quests, goal strip, boost, lucky balloon ---------- */
@@ -431,6 +456,7 @@ function questsPanel() {
 }
 
 function nextGoal() {
+  if (step4Active()) return { text: t("guideStep4"), go: "", hot: true };
   if (robber.active) return { text: `${t("robberGoal")} ${mmss(robberLeft())}`, go: "robber", hot: true };
   if (fireActive()) { const left = fireLeft(); return { text: `${t("fireGoal")} ${mmss(left)}`, go: "fire", hot: true }; }
   if (!state.levelRun) { const guide = guideText(); if (guide) return { text: guide, go: state.guide.step === 2 ? "orders" : "", hot: true }; }
@@ -452,7 +478,7 @@ function updateGoal() {
   const strip = $("#goal"); if (!strip) return;
   const g = nextGoal(); if (strip.dataset.t !== g.text) { strip.dataset.t = g.text; $("#goal-text").textContent = g.text; }
   strip.dataset.go = g.go; strip.classList.toggle("hot", Boolean(g.hot));
-  const sk = $("#guide-skip"); if (sk) sk.style.display = guideActive() && !state.levelRun ? "" : "none";
+  const sk = $("#guide-skip"); if (sk) sk.style.display = (guideActive() && !state.levelRun) || step4Active() ? "" : "none";
   updateHand();
   document.querySelector(".navrail")?.classList.toggle("early", !state.levelRun && state.stats.delivered < 3 && state.level < 3); // Upgrades and Town appear after a few deliveries
   const boost = $("#boost"); if (!boost) return;
@@ -504,6 +530,23 @@ function popBalloon(x, y) {
 
 /* ---------- Sugarvale Quest: map, intro, level screen, story ---------- */
 const diffLabel = (d) => t(`diff_${d}`);
+function findValidMergePair() {
+  const run = state.levelRun; if (!run) return null;
+  const first = new Map();
+  for (let i = 0; i < run.cells; i += 1) {
+    const tier = state.board[i]; if (!tier || tier >= 8 || (FEATURES.sourPatch && isSourBlocked(run.sourCells, i))) continue;
+    if (first.has(tier)) return [first.get(tier), i];
+    first.set(tier, i);
+  }
+  return null;
+}
+async function maybeBetweenLevelAd(level) {
+  const def = state.levelRun?.def;
+  if (!FEATURES.sharedInterstitialLimiter || !def || level <= 1 || def.boss || levelsClearedThisSession < FEATURES.clearedLevelsForInterstitial) {
+    track("ad_opportunity", { placement: "between_level", shown: false }); return false;
+  }
+  return sdk.midgameAd();
+}
 function dialogue(lines, onDone) {
   let i = 0;
   const entry = openModal("story", { title: t("story"), closable: false, render: () => {
@@ -519,7 +562,7 @@ function dialogue(lines, onDone) {
 }
 const starRow = (n, size = "") => `<span class="mini-stars ${size}">${[0, 1, 2].map((i) => icon(i < n ? "star" : "empty-star")).join("")}</span>`;
 const levelStars = (n) => state.levels.stars[String(n)] || 0;
-const goalText = (def) => def.goal.map((g) => `${g.qty}× ${itemName(g.level)}`).join(" + ");
+const goalText = (def) => def.goal.map((g) => g.type === "sweeten" ? `${g.qty} ${t("questSweeten")}` : `${g.qty}× ${itemName(g.level)}`).join(" + ");
 
 function renderMap() {
   screen = "map"; closeAllPanels();
@@ -545,7 +588,7 @@ function levelIntro(n) {
     let diff = "normal";
     openModal("levelintro", { title: `${t("level")} ${n}`, render: () => { const def = levelDef(n, diff); return {
       html: `<div class="reaction">${portrait(def.boss ? ch.boss : ch.hero, { size: 90 })}</div><p class="bubble big">${def.boss ? t("bossLine") : t("heroLine")}</p>
-        <div class="goal-preview">${def.goal.map((g) => `<div class="slot ok">${sweet(g.level)}<b>${g.qty}×</b><small>${itemName(g.level)}</small></div>`).join("")}</div>
+        <div class="goal-preview">${def.goal.map((g) => g.type === "sweeten" ? `<div class="slot ok"><span class="patch-goal-icon">${portrait(ch.boss, { size: 34 })}</span><b>${g.qty}×</b><small>${t("questSweeten")}</small></div>` : `<div class="slot ok">${sweet(g.level)}<b>${g.qty}×</b><small>${itemName(g.level)}</small></div>`).join("")}</div>
         <p class="sub">${t("spawnsLimit")}: <b>${def.spawns}</b> ${starRow(levelStars(n))}</p>
         <div class="seg diff">${Object.keys(DIFFS).map((d) => `<button data-diff="${d}" class="${d === diff ? "on" : ""}">${diffLabel(d)}<small>x${DIFFS[d].reward}</small></button>`).join("")}</div>
         <button class="cta" data-go>${t("startLevel")}</button>`,
@@ -560,13 +603,23 @@ function levelIntro(n) {
 function renderLevelScreen() {
   const run = state.levelRun; if (!run) return renderMap();
   screen = "level"; const def = run.def;
-  $("#ui").innerHTML = `<div class="shell game level"><div class="board-wrap"><div class="ui-board" id="board-ui">${Array.from({ length: SIZE }, (_, i) => `<div class="ui-cell" data-index="${i}"></div>`).join("")}</div></div><div class="side">${topbarHTML()}
+  $("#ui").innerHTML = `<div class="shell game level ${FEATURES.questHudRefresh ? "quest-hud-refresh" : ""}"><div class="board-wrap"><div class="ui-board" id="board-ui">${Array.from({ length: SIZE }, (_, i) => `<div class="ui-cell" data-index="${i}"></div>`).join("")}</div></div><div class="side">${topbarHTML()}
     <div class="levelhead"><b>${t("level")} ${run.n}</b><span class="diff-chip">${diffLabel(run.diff)}</span><span class="spawns-chip">${icon("candy")} <b id="lv-spawns"></b></span></div>
-    <div class="goal-panel">${def.goal.map((g, i) => `<div class="gp" id="gp${i}">${sweet(g.level, "order-item small")}<b id="gp-t${i}"></b></div>`).join("")}</div>
+    <div class="goal-panel">${def.goal.map((g, i) => `<div class="gp ${g.type === "sweeten" ? "gp-sweeten" : ""}" id="gp${i}">${g.type === "sweeten" ? `<span class="patch-goal-icon">${portrait(CHAPTERS[def.chapter].boss, { size: 32 })}</span><span>${t("questSweeten")}</span>` : sweet(g.level, "order-item small")}<b id="gp-t${i}"></b></div>`).join("")}</div>${FEATURES.questHudRefresh ? `<div class="star-legend">${t("questStarLegend")}</div>` : ""}
     <div class="lv-hero">${portrait(def.boss ? CHAPTERS[def.chapter].boss : CHAPTERS[def.chapter].hero, { size: 72 })}<p class="bubble">${def.boss ? t("bossLine") : t("heroLine")}</p></div>
-    <div class="actionbar"><button class="icon-button" id="lv-back" aria-label="${t("back")}">${ico("back")}</button><button class="primary" id="lv-spawn"></button><button class="icon-button" id="lv-retry" aria-label="${t("replay")}"><span class="retry-glyph">↻</span></button></div></div</div></div>`;
+    <div class="actionbar"><button class="icon-button" id="lv-back" aria-label="${t("back")}">${ico("back")}</button><button class="primary" id="lv-spawn"></button><button class="quest-hint" id="lv-hint" ${FEATURES.questHint && adAvailable("quest_hint", Boolean(findValidMergePair())) ? "" : "hidden"}>${t("questHint")} ${icon("ad")}</button><button class="icon-button" id="lv-retry" aria-label="${t("replay")}"><span class="retry-glyph">↻</span></button></div></div</div></div>`;
   bindTop();
   $("#lv-spawn").addEventListener("click", spawn);
+  const hintBtn = $("#lv-hint");
+  if (hintBtn && !findValidMergePair()) hintBtn.hidden = true;
+  hintBtn?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget; btn.disabled = true;
+    if (await sdk.rewardedAd()) {
+      const pair = findValidMergePair();
+      if (pair) { clearTimeout(hintTimer); document.querySelectorAll(".ui-cell.hint").forEach((el) => el.classList.remove("hint")); pair.forEach((i) => document.querySelector(`.ui-cell[data-index="${i}"]`)?.classList.add("hint")); hintTimer = setTimeout(() => pair.forEach((i) => document.querySelector(`.ui-cell[data-index="${i}"]`)?.classList.remove("hint")), FEATURES.questHintDurationMs); }
+    } else adFail();
+    if (btn.isConnected) btn.disabled = false;
+  });
   $("#lv-back").addEventListener("click", () => { leaveLevel(); renderMap(); });
   $("#lv-retry").addEventListener("click", () => { const { n, diff } = run; leaveLevel(); enterLevel(n, diff); renderLevelScreen(); });
   renderDomBoard(); refreshLevelHUD(); syncGameplay();
@@ -574,9 +627,21 @@ function renderLevelScreen() {
 function refreshLevelHUD() {
   const run = state.levelRun; if (!run) return;
   const sp = $("#lv-spawns"); if (sp) sp.textContent = `${run.spawnsLeft}`;
-  goalProgress(run.def.goal, state.board).forEach((g, i) => { const n = $(`#gp-t${i}`); const text = `${Math.min(g.have, g.qty)}/${g.qty}`; if (n && n.textContent !== text) n.textContent = text; $(`#gp${i}`)?.classList.toggle("ok", g.have >= g.qty); });
+  goalProgress(run.def.goal, state.board, run).forEach((g, i) => { const n = $(`#gp-t${i}`); const text = `${Math.min(g.have, g.qty)}/${g.qty}`; if (n && n.textContent !== text) n.textContent = text; $(`#gp${i}`)?.classList.toggle("ok", g.have >= g.qty); });
   const btn = $("#lv-spawn");
   if (btn) { const label = `${t("spawn")} · ${run.spawnsLeft}`; if (btn.textContent !== label) btn.textContent = label; btn.disabled = run.over || run.spawnsLeft <= 0 || freeCell() < 0; }
+  if (FEATURES.questPreFailOffer && !run.over && run.spawnsLeft <= FEATURES.questPreFailSpawnsLeft && !goalMet(run.def.goal, state.board, run) && !run.preFailOffered && adAvailable("quest_pre_fail")) {
+    run.preFailOffered = true;
+    const offer = document.createElement("div"); offer.className = "prefail-offer";
+    offer.innerHTML = `<button type="button" class="prefail-watch">${t("questBonusSpawns").replace("{n}", FEATURES.questPreFailBonusSpawns)} ${icon("ad")}</button><button type="button" class="prefail-close" aria-label="${t("close")}">×</button>`;
+    document.querySelector(".levelhead")?.after(offer);
+    offer.querySelector(".prefail-close").addEventListener("click", () => offer.remove());
+    offer.querySelector(".prefail-watch").addEventListener("click", async (event) => {
+      const button = event.currentTarget; button.disabled = true;
+      if (await sdk.rewardedAd() && state.levelRun === run) { run.spawnsLeft += FEATURES.questPreFailBonusSpawns; run.over = false; offer.remove(); refreshLevelHUD(); }
+      else { button.disabled = false; adFail(); }
+    });
+  }
 }
 POPUPS.levelEnd = ({ win, stars, rewards, n, diff, chapterDone, left }) => {
   const ci = Math.floor((n - 1) / PER_CHAPTER); const hero = CHAPTERS[ci].hero;
@@ -584,13 +649,13 @@ POPUPS.levelEnd = ({ win, stars, rewards, n, diff, chapterDone, left }) => {
     html: `<div class="reaction">${portrait(win ? hero : "monsterLemon", { size: 96, mood: win ? "happy" : "sad" })}</div>
       ${win ? `${starRow(stars, "big")}<div class="reward-line">${icon("coin")} +${formatNumber(rewards.coins)} ${rewards.gems ? `${icon("gem")} +${rewards.gems}` : ""}</div><p class="sub">${t("spawnsLeft")}: ${left}</p>${chapterDone ? `<p class="friend-up">${t("pageFound")} ${chapterDone}/5! +8 ${icon("gem")} · +3% ${t("income")}</p>` : ""}`
         : `<p class="big">${t("outOfMoves")}</p>`}
-      ${!win && sdk.adsAvailable ? `<button class="cta ad" data-cont>${icon("ad")} ${t("continueAd")}</button>` : ""}<div class="two"><button class="cta neutral" data-map>${t("map")}</button>${win && n < TOTAL_LEVELS ? `<button class="cta" data-nextlv>${t("nextLevel")}</button>` : `<button class="cta danger" data-retry>${t("replay")}</button>`}</div>`,
+      ${!win && adAvailable("quest_continue") ? `<button class="cta ad" data-cont>${icon("ad")} ${t("continueAd")}</button>` : ""}<div class="two"><button class="cta neutral" data-map>${t("map")}</button>${win && n < TOTAL_LEVELS ? `<button class="cta" data-nextlv>${t("nextLevel")}</button>` : `<button class="cta danger" data-retry>${t("replay")}</button>`}</div>`,
     bind: (body, entry) => {
       const toMap = () => { closeModal(entry); leaveLevel(); renderMap(); if (chapterDone) dialogue(STORY.outro[chapterDone - 1], () => { if (chapterDone === 5) toast(t("storyEnd")); }); };
-      body.querySelector("[data-map]").addEventListener("click", toMap);
+      body.querySelector("[data-map]").addEventListener("click", async () => { if (win) await maybeBetweenLevelAd(n); toMap(); });
       body.querySelector("[data-cont]")?.addEventListener("click", async (e) => { const btn = e.currentTarget; btn.disabled = true; if (await sdk.rewardedAd() && state.levelRun) { state.levelRun.spawnsLeft += 5; state.levelRun.over = false; closeModal(entry); refreshLevelHUD(); } else { adFail(); btn.disabled = false; } });
       body.querySelector("[data-retry]")?.addEventListener("click", () => { closeModal(entry); leaveLevel(); enterLevel(n, diff); renderLevelScreen(); });
-      body.querySelector("[data-nextlv]")?.addEventListener("click", () => { closeModal(entry); leaveLevel(); if (chapterDone) { renderMap(); dialogue(STORY.outro[chapterDone - 1], () => levelIntro(n + 1)); } else { levelIntro(n + 1); renderMap(); } });
+      body.querySelector("[data-nextlv]")?.addEventListener("click", async () => { await maybeBetweenLevelAd(n); closeModal(entry); leaveLevel(); if (chapterDone) { renderMap(); dialogue(STORY.outro[chapterDone - 1], () => levelIntro(n + 1)); } else { levelIntro(n + 1); renderMap(); } });
     } }));
 };
 
@@ -689,7 +754,9 @@ function startFactory() {
   if (!state.seenIntro) { state.seenIntro = true; persist(); }
   if (guideActive() && !state.guide.welcomed) { state.guide.welcomed = true; persist(); }
 }
-function skipGuide() { if (!guideActive()) return; state.guide.done = true; persist(); removeHand(); refreshHUD(); }
+function skipGuide() {
+  if (step4Active()) { const info = endStep4(); track("tutorial_step_4_skipped", { seconds: info.seconds, ms: info.ms }); hooks.layout(); paintStep4(); return; }
+  if (!guideActive()) return; track("tutorial_skipped", { step: state.guide.step + 1 }); state.guide.done = true; persist(); removeHand(); refreshHUD(); }
 let hand = null;
 function removeHand() { hand?.anim?.cancel(); hand?.el.remove(); hand = null; }
 // Animated "drag this onto that" hand while the guide waits for the first merge.
@@ -756,9 +823,44 @@ function renderBoardScreen() {
 }
 const renderCurrent = () => { if (screen === "board") renderBoardScreen(); else if (screen === "menu") renderMenu(); else if (screen === "map") renderMap(); else if (screen === "level") renderLevelScreen(); };
 
+/* ---------- tutorial step 4: sweeten one sour patch (session-only, never saved) ---------- */
+let step4Phase = null; // null | "armed" (Guide complete popup queued) | "ready" (popup dismissed, waiting for a clear board)
+let freshGuideSession = false; // the guide was started in this session, so this is not a returning player
+const step4Blocked = (i) => fire.cells.has(i);
+function dropStep4(reason) {
+  const info = endStep4(); if (!info) return;
+  track("tutorial_step_4_dropped", { reason, seconds: info.seconds }); hooks.layout(); if (screen === "board") paintStep4();
+}
+function paintStep4() {
+  document.querySelectorAll(".ui-cell.tut-target, .ui-cell.tut-partner, .ui-cell.tut-patch").forEach((c) => c.classList.remove("tut-target", "tut-partner", "tut-patch"));
+  if (!step4Active() || screen !== "board") return;
+  document.querySelector(`.ui-cell[data-index="${step4Cell()}"]`)?.classList.add("tut-patch");
+  const { dests, partners } = step4Targets(state.board, unlockedCells(), step4Cell(), { isBlocked: step4Blocked });
+  for (const i of dests) document.querySelector(`.ui-cell[data-index="${i}"]`)?.classList.add("tut-target");
+  for (const i of partners) document.querySelector(`.ui-cell[data-index="${i}"]`)?.classList.add("tut-partner");
+}
+function updateStep4() {
+  if (step4Active()) {
+    if (state.levelRun || screen !== "board") return dropStep4("left_factory");
+    if (Date.now() - step4Info().shownAt > FEATURES.tutorialStep4TimeoutMs) return dropStep4("timeout");
+    releaseStep4IfBlocked();
+    return paintStep4();
+  }
+  if (step4Phase !== "ready") return;
+  if (screen !== "board" || state.levelRun) { step4Phase = null; return track("tutorial_step_4_dropped", { reason: "left_factory", seconds: 0 }); }
+  if (!step4MayStart({ screen, inQuest: Boolean(state.levelRun), modalCount: modals.length, queued: popupQueue.length, popupOpen })) return;
+  step4Phase = null;
+  const pick = pickStep4Patch(state.board, unlockedCells(), { isBlocked: step4Blocked });
+  if (!pick) return track("tutorial_step_4_dropped", { reason: "no_valid_merge", seconds: 0 });
+  startStep4(pick, CHAPTERS[0].boss); track("tutorial_step_4_shown", { cell: pick.cell, weakness: pick.weakness, pair: pick.pair });
+  hooks.layout(); paintStep4();
+}
+
 let lastPanelCheck = 0;
 export function refreshHUD() {
   const reward = advanceGuide(); if (reward) showPopup("guideDone", reward);
+  if (canArmStep4({ reward, freshGuideSession, inQuest: Boolean(state.levelRun) }) && screen === "board") step4Phase = "armed";
+  updateStep4();
   const set = (id, value) => { const node = $(id); if (node && node.textContent !== String(value)) node.textContent = value; };
   set("#coins", formatNumber(state.coins)); set("#gems", state.gems);
   if (screen === "level") refreshLevelHUD();
@@ -783,7 +885,7 @@ export function refreshHUD() {
 /* ---------- board interaction: drag with ghost, tap to harvest, idle hint ---------- */
 let drag = null; let lastInput = Date.now();
 const cellAt = (x, y) => document.elementFromPoint(x, y)?.closest?.(".ui-cell");
-function clearDropMarks() { document.querySelectorAll(".ui-cell.drop-ok, .ui-cell.drop-swap").forEach((c) => c.classList.remove("drop-ok", "drop-swap")); }
+function clearDropMarks() { document.querySelectorAll(".ui-cell.drop-ok, .ui-cell.drop-swap, .ui-cell.drop-blocked").forEach((c) => c.classList.remove("drop-ok", "drop-swap", "drop-blocked")); }
 function clearHint() { document.querySelectorAll(".ui-cell.hint").forEach((c) => c.classList.remove("hint")); }
 function bindDrag() {
   document.addEventListener("pointerdown", (event) => {
@@ -811,7 +913,10 @@ function bindDrag() {
     const over = cellAt(event.clientX, event.clientY);
     if (over && !over.classList.contains("locked")) {
       const to = Number(over.dataset.index); const lv = state.board[drag.index]; const tv = state.board[to];
-      if (to !== drag.index) over.classList.add(!tv || (tv === lv && lv < 8) ? "drop-ok" : "drop-swap");
+      if (to !== drag.index) {
+        if ((FEATURES.sourPatch && state.levelRun && isSourBlocked(state.levelRun.sourCells, to)) || (step4Active() && to === step4Cell())) over.classList.add("drop-blocked");
+        else over.classList.add(!tv || (tv === lv && lv < 8) ? "drop-ok" : "drop-swap");
+      }
     }
   });
   const release = (event, apply) => {
@@ -835,6 +940,7 @@ function updateBoardHints() {
   if (modals.length || drag || Date.now() - lastInput < 6000 || document.querySelector(".ui-cell.hint")) return;
   const seen = new Map();
   for (let i = 0; i < unlockedCells(); i += 1) {
+    if (FEATURES.sourPatch && state.levelRun && isSourBlocked(state.levelRun.sourCells, i)) continue;
     const lv = state.board[i]; if (!lv || lv >= 8) continue;
     if (seen.has(lv)) { document.querySelector(`.ui-cell[data-index="${seen.get(lv)}"]`)?.classList.add("hint"); document.querySelector(`.ui-cell[data-index="${i}"]`)?.classList.add("hint"); return; }
     seen.set(lv, i);
@@ -845,13 +951,19 @@ function updateBoardHints() {
 export function initUi(board) {
   hooks.renderItem = (index, pulse) => { board.renderItem(index, pulse); renderDomCell(index, pulse); };
   hooks.refresh = refreshHUD; hooks.toast = toast; hooks.popup = showPopup; hooks.layout = () => { if (screen === "board" || screen === "level") renderDomBoard(); };
+  hooks.patchCleared = (cell) => {
+    const node = document.querySelector(`.ui-cell[data-index="${cell}"]`); if (!node) return;
+    paintStep4(); node.classList.add("patch-clearing"); setTimeout(() => { node.classList.remove("patch-clearing"); renderDomCell(cell); }, 350);
+  };
   bindDrag();
+  window.addEventListener("pagehide", () => { const info = step4Info(); if (info) track("tutorial_step_4_dropped", { reason: "reload", seconds: info.seconds }); });
 }
 export function startLoading() { renderLoading(); }
 export function showMenu() {
   if (!state.settings.lang) state.settings.lang = detectLang();
   setLang(state.settings.lang); document.documentElement.lang = state.settings.lang;
   audio.configure(state.settings); setHaptics(state.settings.haptics !== false);
+  freshGuideSession = guideActive() && state.guide.step === 0 && !state.levelRun; // returning players with guide progress never get step 4
   if (!state.seenIntro && guideActive() && !state.levelRun) startFactory(); else renderMenu();
   persist();
   nextPopup();

@@ -28,7 +28,8 @@ The deployable output is `dist/` and is a static site suitable for CrazyGames ho
 ## CrazyGames
 
 - `src/sdk.js` wraps SDK v3 (init, loading, gameplay start/stop, rewarded ads, data module) and no-ops without the SDK. Audio mutes during ads and honours the platform mute setting.
-- Rewarded ads only pay out on `adFinished`; ad UI is hidden when the SDK is unavailable. No real-money purchases or remove-ads (not in the shop).
+- Rewarded ads only pay out on `adFinished`; ad UI is hidden when the SDK is unavailable. Current placements: double order coins, free gems, Coin Boost, daily reward double, double monster rewards, factory fire, robber police, failed Quest continue, Quest merge hint, and the Quest +3-spawns pre-fail offer. There are no other rewarded placements. No real-money purchases or remove-ads (not in the shop).
+- Interstitials can follow a Sour Monster victory. Between-level interstitials can appear from Next or Map on a cleared Quest level after at least two clears this session. A shared game limiter requires 90 seconds of session time and 180 seconds between requests; CrazyGames and Playgama pacing still applies. No interstitial is requested on defeat, mid-level, level 1, or a boss level.
 - Optional music: drop a licensed mp3 into `src/music/` to enable the Music setting.
 - Zip the contents of `dist/` for upload (`index.html` at the zip root). Enable the **Data module / progress save** option on submission.
 - Sour-monster event (`src/event.js`): warning banner, pick up to 3 defender candies, 20s tap-and-defend fight, 1-3 stars, rewards, replay on loss. Sweet Shield upgrade is the coin sink; Sugar Rush costs 3 gems.
@@ -45,8 +46,8 @@ The deployable output is `dist/` and is a static site suitable for CrazyGames ho
 
 - `npm run build:playgama` builds to `dist-playgama/`. It uses the Playgama Bridge script instead of the CrazyGames SDK, and adds `playgama-bridge-config.json`.
 - The platform is chosen at build time (`__PLATFORM__` in `vite.config.js`). `src/sdk-playgama.js` implements the same interface as the CrazyGames wrapper in `src/sdk.js`: ads, saves, mute, and loading.
-- Rewarded ads grant the reward only on the Bridge's `rewarded` state. Interstitial (midgame) ads are not used in this build.
-- Gameplay is reported with `level_started` (first time the board is playable), `level_paused` and `level_resumed` (around popups).
+- Rewarded ads grant the reward only on the Bridge's `rewarded` state. Interstitials follow the shared limits described above; Bridge/platform pacing also applies.
+- Gameplay uses documented Bridge lifecycle messages: `level_started`, `level_paused`, `level_resumed`, and Quest-level `level_completed` / `level_failed` with `world` and `level` parameters.
 - Pause events (`PAUSE_STATE_CHANGED`) are not handled yet.
 - Test the Bridge on Playgama's own test environment. A local stand-in only checks the game's own flow.
 
@@ -54,7 +55,7 @@ The deployable output is `dist/` and is a static site suitable for CrazyGames ho
 
 - Only brand-new saves get the guide, and they skip the menu and start on the board. Saves that already started before it existed are marked done and never see it.
 - Steps (cumulative, so an early delivery still counts): merge two matching sweets, tap Spawn, deliver an order. They show in the goal strip, with an animated hand over the first pair to merge.
-- Finishing all three pays **1,000 coins once** (`GUIDE_REWARD` in `src/guide.js`). **Skip** ends the guide without the reward.
+- Finishing all three pays **1,000 coins once** (`GUIDE_REWARD` in `src/guide.js`). **Skip** ends the guide without the reward; a skipped guide does not grant that gift later.
 - **Reset progress** keeps the "guide done" flag, so resetting does not pay the reward again.
 - **Clearing browser data** starts a new local save, so the guide and reward run again.
 

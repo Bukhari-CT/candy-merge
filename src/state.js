@@ -1,5 +1,8 @@
 import { sdk } from "./sdk.js";
 import { LINES } from "./lines.js";
+import { FEATURES } from "./features.js";
+import { findFreeCell } from "./sour-patch-rules.js";
+import { step4Blocked } from "./tutorial-patch.js";
 
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export const COLS = 5;
@@ -14,7 +17,9 @@ export const CELL_TIERS = [[1, 15], [4, 20], [7, 25], [10, 30]];
 const tierCells = (level) => CELL_TIERS.filter(([lv]) => level >= lv).pop()[1];
 // During a Quest level the level's own board size applies; with an explicit level it is the pure Factory table.
 export const unlockedCells = (level) => (level === undefined ? (state.levelRun ? state.levelRun.cells : tierCells(state.level)) : tierCells(level));
-export const freeCell = () => state.board.findIndex((lvl, i) => lvl === 0 && i < unlockedCells());
+// The transient tutorial patch (null unless step 4 is live) blocks spawns like a Phase 2 patch does.
+const blockedCells = () => { const run = FEATURES.sourPatch ? state.levelRun?.sourCells : null; const tut = step4Blocked(); return tut ? { ...run, ...tut } : run; };
+export const freeCell = () => findFreeCell(state.board, unlockedCells(), blockedCells());
 export const cellUnlockLevel = (index) => CELL_TIERS.find(([, cells]) => index < cells)[0];
 // Highest candy tier customers will ask for at a given player level.
 export const orderTierCap = (level = state.level) => clamp(2 + Math.floor(level / 2), 2, 6);

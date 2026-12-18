@@ -1,6 +1,9 @@
 // Thin CrazyGames SDK v3 adapter. Every call is a safe no-op when the SDK is absent.
 // The build picks one adapter: __PLATFORM__ is set by vite.config.js ("crazygames" by default, "playgama" for the Playgama build).
 import { playgamaSdk } from "./sdk-playgama.js";
+import { FEATURES } from "./features.js";
+import { track } from "./telemetry.js";
+import { step4Active } from "./tutorial-patch.js";
 const sdkRoot = () => window.CrazyGames?.SDK;
 let ready = false;
 const listeners = new Set();
@@ -16,6 +19,7 @@ const crazygamesSdk = {
   get adblocked() { return ready && adblock; },
   onAudioChange(fn) { listeners.add(fn); },
   get platformMuted() { try { return Boolean(sdkRoot()?.game?.settings?.muteAudio); } catch { return false; } },
+  get context() { return { platform: "crazygames" }; },
   async init() {
     try {
       if (!sdkRoot()) return;
@@ -58,4 +62,31 @@ const crazygamesSdk = {
   setData(key, value) { try { if (ready) sdkRoot().data.setItem(key, value); } catch { /* ignore */ } },
 };
 
-export const sdk = __PLATFORM__ === "playgama" ? playgamaSdk : crazygamesSdk;
+const selectedSdk = __PLATFORM__ === "playgama" ? playgamaSdk : crazygamesSdk;
+const sessionStartedAt = Date.now();
+let lastSharedMid = -Infinity;
+export const sdk = {
+  get available() { return selectedSdk.available; }, get adsAvailable() { return selectedSdk.adsAvailable; },
+  get adblocked() { return selectedSdk.adblocked; }, get adPlaying() { return selectedSdk.adPlaying; },
+  get platformMuted() { return selectedSdk.platformMuted; },
+  onAudioChange: (...args) => selectedSdk.onAudioChange(...args), init: (...args) => selectedSdk.init(...args),
+  loadingStart: (...args) => selectedSdk.loadingStart(...args), loadingStop: (...args) => selectedSdk.loadingStop(...args),
+  gameplayStart: (...args) => selectedSdk.gameplayStart(...args), gameplayStop: (...args) => selectedSdk.gameplayStop(...args),
+  getData: (...args) => selectedSdk.getData(...args), setData: (...args) => selectedSdk.setData(...args),
+  rewardedAd: (...args) => selectedSdk.rewardedAd(...args),
+  async midgameAd() {
+    if (step4Active()) { track("ad_opportunity", { placement: "interstitial", shown: false, reason: "tutorial_step_4" }); return false; } // never over the guide
+    const now = Date.now();
+    const eligible = !FEATURES.sharedInterstitialLimiter || (now - sessionStartedAt >= FEATURES.interstitialSessionDelayMs && now - lastSharedMid >= FEATURES.interstitialCooldownMs);
+    track("ad_opportunity", { placement: "interstitial", shown: Boolean(eligible && selectedSdk.adsAvailable) });
+    if (!eligible || !selectedSdk.adsAvailable) return false;
+    if (FEATURES.sharedInterstitialLimiter) lastSharedMid = now;
+    return selectedSdk.midgameAd();
+  },
+  bridgeMessage(message, parameters) {
+    // Only documented Bridge lifecycle messages are forwarded; diagnostics remain local.
+    if (__PLATFORM__ !== "playgama") return;
+    try { selectedSdk.bridgeMessage?.(message, parameters); } catch { /* Bridge may be unavailable */ }
+  },
+  get context() { return selectedSdk.context; },
+};

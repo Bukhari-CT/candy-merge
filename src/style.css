@@ -120,6 +120,24 @@ button:disabled { opacity: .48; filter: grayscale(1); cursor: default; }
 body[data-screen="menu"] #game-canvas, body[data-screen="loading"] #game-canvas { visibility: hidden; }
 .levelbar .income-chip { min-width: 0; padding: 3px 9px; font-size: 13px; pointer-events: none; }
 
+/* Quest readability at compact landscape viewports. */
+.shell.game.level.quest-hud-refresh .gp { min-height: 48px; padding: 4px 14px 4px 8px; gap: 9px; font-size: 18px; }
+.shell.game.level.quest-hud-refresh .gp .order-item { width: 42px; height: 42px; flex-basis: 42px; }
+.star-legend { align-self: center; color: #63416d; font-size: 15px; line-height: 1.2; font-weight: 800; white-space: nowrap; }
+.quest-hint { background: linear-gradient(#7c55c8, #56329c); padding: 8px 12px; white-space: nowrap; }
+#lv-hint[hidden] { display: none; }
+.quest-hint .icon, .prefail-watch .icon { width: 20px; height: 20px; vertical-align: middle; }
+.prefail-offer { display: flex; align-items: center; gap: 3px; align-self: center; }
+.prefail-watch { background: linear-gradient(#ff9b45, #db572d); padding: 5px 10px; font-size: 14px; }
+.prefail-close { background: #704263; border-radius: 50%; padding: 0; width: 28px; height: 28px; font-size: 20px; line-height: 1; }
+.shell.game.level.quest-hud-refresh .levelhead { min-height: 36px; font-size: 18px; }
+.shell.game.level.quest-hud-refresh .level-tag { min-width: 22px; padding: 2px 5px; font-size: 13px; }
+@media (max-height: 520px) and (min-width: 600px) {
+  .shell.game.level.quest-hud-refresh .gp { min-height: 42px; font-size: 17px; }
+  .shell.game.level.quest-hud-refresh .gp .order-item { width: 36px; height: 36px; flex-basis: 36px; }
+  .star-legend { font-size: 14px; }
+}
+
 #game-canvas { visibility: hidden; }
 
 .ui-cell.locked { background: rgba(120,90,110,.35); box-shadow: inset 0 2px 4px rgba(0,0,0,.25); display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 2px; filter: grayscale(.7); opacity: .85; }
@@ -152,6 +170,21 @@ body[data-screen="menu"] #game-canvas, body[data-screen="loading"] #game-canvas 
 .drag-ghost { position: fixed; z-index: 14; pointer-events: none; background-position: center; background-size: contain; background-repeat: no-repeat; filter: drop-shadow(0 10px 6px rgba(74,29,92,.4)); transform: translate(-50%, -60%) scale(1.15); }
 .ui-cell.src .merge-icon { opacity: .25; } .ui-cell.drop-ok { box-shadow: 0 0 0 4px #5be37d, inset 0 0 14px rgba(91,227,125,.6); } .ui-cell.drop-swap { box-shadow: 0 0 0 3px #ffb703; }
 .ui-cell.hint .merge-icon { animation: hint 0.7s ease-in-out infinite; }
+.ui-cell.sour-patch, .ui-cell.sour-fog { overflow: hidden; filter: saturate(.55); }
+.ui-cell.sour-patch { background: linear-gradient(145deg,#b8a6ae,#907d89); box-shadow: inset 0 0 12px rgba(67,40,69,.65); }
+.ui-cell.sour-patch .sour-desaturate { filter: grayscale(1); opacity: .55; }
+.sour-overlay { position:absolute; inset: 2px 10px 10px; display:grid; place-items:center; pointer-events:none; }
+.sour-overlay img { width: min(62%, 42px); height:auto; filter: drop-shadow(0 2px 2px #432); }
+.sour-weakness { position:absolute; width:24px; height:24px; right:2px; top:2px; background-color:#fff; border:2px solid #fff; border-radius:50%; box-shadow:0 1px 3px #321; }
+.sour-pips { position:absolute; bottom:3px; left:0; right:0; text-align:center; color:#fff; font-size:12px; line-height:12px; letter-spacing:2px; text-shadow:0 1px 3px #321; }
+.ui-cell.sour-fog { background:linear-gradient(145deg,#8e879b,#67596f); box-shadow:inset 0 0 14px #44354f; }
+.fog-overlay { color:#f5d8ff; font-size:28px; text-shadow:0 0 10px #fff; }
+.ui-cell.drop-blocked { box-shadow:0 0 0 4px #d73d54,inset 0 0 16px rgba(215,61,84,.55); animation: shake .16s linear 2; }
+.patch-clearing { animation: patchPop .35s ease-out both; }
+@keyframes patchPop { to { transform:scale(1.35); opacity:0; filter:brightness(2); } }
+.gp-sweeten { font-size:15px; min-width:0; }
+.gp-sweeten .patch-goal-icon img { width:30px; height:30px; }
+.gp-sweeten > span:not(.patch-goal-icon) { white-space:nowrap; }
 @keyframes hint { 50% { transform: scale(1.14) rotate(-4deg); filter: drop-shadow(0 0 10px #fff) drop-shadow(0 0 6px #ffd54a); } }
 .ui-cell.ready::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; background: url('/assets/ui/coin.png') center / contain no-repeat; animation: bob 1.2s ease-in-out infinite; pointer-events: none; }
 .combo-badge { position: fixed; top: 22%; left: 50%; z-index: 16; transform: translateX(-50%); padding: 4px 16px; border-radius: 99px; background: linear-gradient(#ff7b9c, #d93a5c); border: 3px solid #fff; color: #fff; font-size: 22px; font-weight: 700; pointer-events: none; text-shadow: 0 2px 0 #7a1530; }
@@ -336,3 +369,7 @@ html, body, #app { height: 100%; height: 100dvh; }
 body.no-ads .cta.ad, body.no-ads .row.free:has([data-ad]), body.no-ads .row.free:has([data-boost]), body.no-ads [data-claim2] { display: none !important; }
 /* short landscape windows (e.g. 821x462, 800x450): keep the nav buttons a real size instead of collapsing to a sliver */
 @media (min-aspect-ratio: 6/5) and (max-height: 480px) { .shell.game .nav-button { min-height: 38px; flex-shrink: 0; } .shell.game .nav-button .ico { display: block; flex: 0 0 auto; } .shell.game .navrail { flex-shrink: 0; } }
+/* Tutorial step 4: soft pulse on the patch and on the pair that can clear it (transient, reuses the idle-hint animation) */
+.ui-cell.tut-target .merge-icon, .ui-cell.tut-partner .merge-icon { animation: hint 0.9s ease-in-out infinite; }
+.ui-cell.tut-target { box-shadow: 0 0 0 3px #ffd54a, 0 0 14px 2px rgba(255,213,74,.8); }
+.ui-cell.tut-patch { animation: warn 1.2s ease-in-out infinite; }

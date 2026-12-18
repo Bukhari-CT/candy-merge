@@ -1,4 +1,8 @@
 import { audio } from "./audio.js";
+import { track, trackOnce, elapsedSeconds } from "./telemetry.js";
+import { FEATURES } from "./features.js";
+import { isSourBlocked, resolveAdjacentPatches, spreadFogOnSpawn } from "./sour-patch-rules.js";
+import { endStep4, resolveStep4Merge, step4Active, step4Blocked } from "./tutorial-patch.js";
 import { burst, cellCenter, floatText, ring, shake, vibrate } from "./fx.js";
 import { sdk } from "./sdk.js";
 import { t, itemName } from "./i18n.js";
@@ -7,7 +11,7 @@ import { CHAPTERS, PER_CHAPTER, TOTAL_LEVELS, DIFFS, goalMet, hasPair, levelDef,
 import { QUEST_TYPES, BONUS_CHEST, trackQuest, AD_COOLDOWN_MS, BUILDINGS, CUSTOMERS, DAILY, buildingLevel, buildingPrice, buildingUnlocked, customerStage, giftCooldown, giftLevel, orderPayout, freeCell, unlockedCells, unlocksAt, MAX_LEVEL, UPGRADES, clamp, dailyAvailable, dailyNextDay, ensureOrders, makeOrder, orderXp, orderReady, persist, spawnCost, state, todayKey, xpNeeded } from "./state.js";
 
 // UI and board rendering register themselves here so game rules stay free of DOM code.
-export const hooks = { renderItem() {}, refresh() {}, popup() {}, toast() {}, layout() {} };
+export const hooks = { renderItem() {}, refresh() {}, popup() {}, toast() {}, layout() {}, patchCleared() {} };
 
 export function addXp(amount) {
   state.xp += amount;
@@ -22,8 +26,15 @@ export function addXp(amount) {
   }
 }
 
+// If the tutorial patch is the last empty cell, drop it so spawning is never blocked by the guide.
+export function releaseStep4IfBlocked() {
+  if (!step4Active() || freeCell() >= 0) return false;
+  const info = endStep4(); track("tutorial_step_4_dropped", { reason: "board_blocked", seconds: info.seconds }); hooks.layout(); return true;
+}
+
 export function spawn() {
   if (state.levelRun) return levelSpawn();
+  releaseStep4IfBlocked();
   const target = freeCell();
   if (target < 0) { audio.play("error"); return hooks.toast(t("boardFull")); }
   const cost = spawnCost();
@@ -89,6 +100,8 @@ let combo = 0; let comboAt = 0;
 export function mergeOrSwap(from, to) {
   const source = state.board[from]; const target = state.board[to];
   if (!source || from === to || to >= unlockedCells() || fire.cells.has(from) || fire.cells.has(to)) return;
+  if (FEATURES.sourPatch && state.levelRun && (isSourBlocked(state.levelRun.sourCells, from) || isSourBlocked(state.levelRun.sourCells, to))) { shake(4); vibrate(14); return; }
+  if (step4Active() && (isSourBlocked(step4Blocked(), from) || isSourBlocked(step4Blocked(), to))) { shake(4); vibrate(14); return; }
   if (!target) { state.board[to] = source; state.board[from] = 0; audio.play("drop"); vibrate(8); }
   else if (source === target && source < MAX_LEVEL) {
     const now = Date.now(); combo = now - comboAt < 2500 ? combo + 1 : 1; comboAt = now;
@@ -108,7 +121,31 @@ export function mergeOrSwap(from, to) {
       else { hooks.toast(`${t("discovered")} ${itemName(source + 1)} +${gems}`); }
     }
     if (!state.levelRun && source + 1 === MAX_LEVEL) { state.gems += 3; hooks.toast("Lollipop tree! +3 💎"); }
-    if (!state.levelRun) { state.stats.merges += 1; trackQuest("merge"); }
+    if (!state.levelRun) { state.stats.merges += 1; trackQuest("merge"); trackOnce("first_merge", { elapsedSeconds: elapsedSeconds() }); }
+    if (FEATURES.sourPatch && state.levelRun) {
+      const run = state.levelRun;
+      const result = resolveAdjacentPatches(run.sourCells, to, source + 1);
+      run.sourCells = result.sourCells;
+      for (const hit of result.hits) track("patch_hit", { cell: hit.cell, damage: hit.damage, weakness: hit.weakness });
+      for (const patch of result.cleared) {
+        run.patchesCleared += 1;
+        const coins = Math.round((120 + 50 * run.n) * FEATURES.sourPatchCoinRewardMultiplier);
+        state.coins += coins;
+        track("patch_cleared", { cell: patch.cell, monsterKey: patch.monsterKey, coins });
+        hooks.layout();
+        hooks.patchCleared(patch.cell, patch.monsterKey);
+        const patchPos = cellCenter(patch.cell); if (patchPos) floatText(patchPos.x, patchPos.y - 18, `+${coins}`, "combo", "coin");
+      }
+    }
+    if (step4Active() && !state.levelRun) {
+      const merged = resolveStep4Merge(to, source + 1);
+      if (merged.cleared) {
+        const coins = FEATURES.tutorialStep4CoinReward; if (coins > 0) state.coins += coins;
+        track("tutorial_step_4_cleared", { seconds: merged.info.seconds, ms: merged.info.ms, merges: merged.info.merges, coins });
+        hooks.patchCleared(merged.cell, merged.info.monsterKey); hooks.toast(t("guideStep4Clear"));
+        const patchPos = cellCenter(merged.cell); if (patchPos && coins > 0) floatText(patchPos.x, patchPos.y - 18, `+${coins}`, "combo", "coin");
+      }
+    }
     hooks.merged?.(source + 1, combo);
   } else { [state.board[from], state.board[to]] = [state.board[to], state.board[from]]; audio.play("drop"); vibrate(8); }
   hooks.renderItem(from); hooks.renderItem(to, true); persist(); hooks.refresh();
@@ -133,6 +170,7 @@ export function deliverOrder(index = state.orderIndex) {
     for (let n = 0; n < item.qty; n += 1) { const cell = state.board.indexOf(item.level); state.board[cell] = 0; hooks.renderItem(cell); }
   }
   trackQuest("deliver"); state.stats.delivered += 1;
+  trackOnce("first_order_delivered", { elapsedSeconds: elapsedSeconds() });
   const payout = orderPayout(order);
   const stageBefore = customerStage(order.who);
   const id = CUSTOMERS[order.who].id;
@@ -210,9 +248,14 @@ export function startBoost(seconds) {
 
 /* ---------- Sugarvale Quest (levels) ---------- */
 export function enterLevel(n, diff) {
+  if (step4Active()) { const info = endStep4(); track("tutorial_step_4_dropped", { reason: "left_factory", seconds: info.seconds }); }
   const def = levelDef(n, diff);
-  state.levelRun = { n, diff, def, spawnsLeft: def.spawns, total: def.spawns, cells: def.cells, stash: [...state.board], over: false };
+  const sourCells = FEATURES.sourPatch ? Object.fromEntries(def.patches.map((patch) => [patch.cell, { sour: { monsterKey: CHAPTERS[def.chapter].boss, weakness: patch.weakness, hp: patch.hp } }])) : {};
+  state.levelRun = { n, diff, def, spawnsLeft: def.spawns, total: def.spawns, cells: def.cells, stash: [...state.board], over: false, sourCells, patchesCleared: 0, spawnsUsed: 0, spreadEvery: def.spreadEvery };
   state.board = [...def.start]; persist();
+  track("quest_level_start", { level: n, spawnsLeft: def.spawns });
+  for (const patch of def.patches) track("patch_spawned", { cell: patch.cell, monsterKey: CHAPTERS[def.chapter].boss, weakness: patch.weakness, hp: patch.hp });
+  sdk.bridgeMessage("level_started", { world: "sugarvale", level: String(n) });
 }
 export function leaveLevel() {
   if (!state.levelRun) return;
@@ -223,15 +266,19 @@ function levelSpawn() {
   const target = freeCell();
   if (run.spawnsLeft <= 0) { audio.play("error"); return hooks.toast(t("noSpawns")); }
   if (target < 0) { audio.play("error"); return hooks.toast(t("boardFull")); }
-  run.spawnsLeft -= 1; state.board[target] = Math.random() < 0.2 ? 2 : 1;
+  run.spawnsLeft -= 1; run.spawnsUsed += 1; state.board[target] = Math.random() < 0.2 ? 2 : 1;
+  if (FEATURES.sourPatch && run.spreadEvery > 0) {
+    const spread = spreadFogOnSpawn(run.sourCells, state.board, run.cells, run.spawnsUsed, run.spreadEvery);
+    if (spread.fog) { run.sourCells = spread.sourCells; track("fog_spawned", { cell: spread.fog.cell, parentCell: spread.fog.parentCell, spawns: run.spawnsUsed }); hooks.layout(); }
+  }
   hooks.renderItem(target, true); audio.play("spawn"); vibrate(8);
   const pos = cellCenter(target); if (pos) burst(pos.x, pos.y, { count: 6, spread: 36 });
   hooks.refresh(); checkLevel();
 }
 export function checkLevel() {
   const run = state.levelRun; if (!run || run.over) return;
-  if (goalMet(run.def.goal, state.board)) return finishLevel(true);
-  if ((run.spawnsLeft <= 0 || freeCell() < 0) && !hasPair(state.board, run.cells)) finishLevel(false);
+  if (goalMet(run.def.goal, state.board, run)) return finishLevel(true);
+  if ((run.spawnsLeft <= 0 || freeCell() < 0) && !hasPair(state.board, run.cells, run.sourCells)) finishLevel(false);
 }
 function finishLevel(win) {
   const run = state.levelRun; run.over = true;
@@ -247,6 +294,8 @@ function finishLevel(win) {
     if (run.n % PER_CHAPTER === 0 && !state.story.seen[`done${ch}`]) { state.story.seen[`done${ch}`] = true; state.story.pages += 1; state.gems += 8; chapterDone = ch + 1; }
   }
   audio.play(win ? "levelup" : "error"); persist();
+  track(win ? "quest_level_clear" : "quest_level_fail", { level: run.n, spawnsLeft: run.spawnsLeft });
+  sdk.bridgeMessage(win ? "level_completed" : "level_failed", { world: "sugarvale", level: String(run.n) });
   setTimeout(() => hooks.popup("levelEnd", { win, stars, rewards, n: run.n, diff: run.diff, chapterDone, left: run.spawnsLeft }), 450);
 }
 export { CHAPTERS, DIFFS, TOTAL_LEVELS };
