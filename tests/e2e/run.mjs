@@ -1,6 +1,6 @@
 // npm run test:e2e : builds the game (staging = flags on, production = flags off), serves it, runs every e2e test in a headless Chrome.
 import { serveBuild } from "./helpers.mjs";
-const tests = [["quest-hud", "staging"], ["quest-hud", "production"], ["quest-win", "staging"], ["quest-win", "production"], ["storage-blocked", "production"], ["quest-continue", "staging"]];
+const tests = [["quest-hud", "staging"], ["quest-hud", "production"], ["quest-win", "staging"], ["quest-win", "production"], ["storage-blocked", "production"], ["quest-continue", "staging"], ["music-deferred", "production"]];
 const servers = {}; let failed = 0;
 try {
   for (const [name, mode] of tests) {
