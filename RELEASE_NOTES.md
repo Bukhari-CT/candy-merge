@@ -9,7 +9,7 @@
 - Both builds: CrazyGames (`npm run build`) and Playgama (`npm run build:playgama`).
 
 ## Flagged off in production (on in staging)
-`sourPatch`, `tutorialStep4`, `bossInput`, `questDoubleReward`. No production flag was enabled in this release.
+`sourPatch`, `tutorialStep4`, `bossInput`. `questDoubleReward` is ON in production (its own commit, "enable questDoubleReward in production"; `git revert` it to switch off).
 
 ## Enabling a flag in staging
 `npx vite build --mode staging` (add `PLATFORM=playgama` for Playgama) turns on all four together. To test one flag alone, change its line in `src/features.js` to `true` locally; do not commit that. `node tools/qa/flags.mjs` prints the result for both modes.

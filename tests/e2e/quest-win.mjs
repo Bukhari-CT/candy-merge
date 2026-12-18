@@ -1,4 +1,4 @@
-// Quest win screen: "Double coins (ad)" with mocked completed and failed ads. Flag on (staging) shows it; flag off (production) must not.
+// Quest win screen: "Double coins (ad)" with mocked completed and failed ads (flag is on in every build mode).
 import { launch, newGamePage, seedSave, mergeLowest, check } from "./helpers.mjs";
 export default async function run({ url, mode }) {
   const fails = []; const info = {};
@@ -9,10 +9,7 @@ export default async function run({ url, mode }) {
   await page.waitForSelector(".modal-backdrop [data-map]", { timeout: 5000 });
   const coins = async () => (await page.locator("#coins").textContent()).trim();
   const btn = page.locator("[data-qdouble]");
-  if (mode === "production") {
-    check(fails, (await btn.count()) === 0, "flag off: the Quest win screen must not show the double button");
-    check(fails, (await page.evaluate(() => window.__ads.length)) === 0, "flag off: no ad requested");
-  } else {
+  {
     check(fails, (await btn.count()) === 1, "flag on: double button missing on the win screen");
     const label = await btn.textContent(); const extra = Number(/\+(\d+)/.exec(label)?.[1]); info.label = label.trim();
     const popupCoins = Number(/\+(\d+)/.exec((await page.locator(".reward-line").first().textContent()))?.[1]);

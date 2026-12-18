@@ -28,11 +28,10 @@ test("repeat clears double the already-reduced coins, and nothing when no coins 
   assert.equal(questDoubleOffer(0, { flag: true, win: true }).visible, false);
 });
 
-test("flag off or a loss shows no offer; production flag is off", () => {
+test("flag off or a loss shows no offer", () => {
   assert.equal(questDoubleOffer(300, { flag: false, win: true }).visible, false);
   assert.equal(questDoubleOffer(300, { flag: true, win: false }).visible, false);
   assert.equal(questDoubleOffer(300, { flag: false, win: true }).settle(true), 0);
-  assert.equal(FEATURES.questDoubleReward, false);
 });
 
 test("stars, gems and reward formulas are unchanged by the offer", () => {

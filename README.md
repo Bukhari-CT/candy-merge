@@ -65,14 +65,14 @@ Once the platform reports ads as off (for example during CrazyGames Basic Launch
 
 ## Feature flags and ad behaviour
 
-Flags live in `src/features.js`. Four are **staging-on, production-off** (`import.meta.env.MODE === "staging"`); `npm run build` and `npm run build:playgama` use the production mode, so they are off there:
+Flags live in `src/features.js`. Three are **staging-on, production-off** (`import.meta.env.MODE === "staging"`); `npm run build` and `npm run build:playgama` use the production mode, so they are off there:
 
 | Flag | Production | Staging | What it does |
 | --- | --- | --- | --- |
 | `sourPatch` | off | on | Sour patches on Quest levels (Phase 2) |
 | `tutorialStep4` | off | on | First sour patch after the welcome guide (needs `sourPatch`) |
 | `bossInput` | off | on | Boss levels 6/12/18/24/30 need player taps |
-| `questDoubleReward` | off | on | "Double coins (ad)" on the Quest win screen |
+| `questDoubleReward` | **on** | on | "Double coins (ad)" on the Quest win screen (enabled in production by a separate commit; revert it to switch off) |
 
 Always on (Phase 1): Quest HUD refresh, shared interstitial limiter, Quest Hint, pre-fail offer, local diagnostics (`?debug=1`).
 
