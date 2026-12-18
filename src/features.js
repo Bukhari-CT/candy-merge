@@ -17,6 +17,13 @@ export const FEATURES = Object.freeze({
   tutorialStep4: import.meta.env?.MODE === "staging",
   tutorialStep4CoinReward: 50,
   tutorialStep4TimeoutMs: 90_000,
+  // Phase 4: Quest boss levels need player taps. Needs no other flag; off in production like the others.
+  bossInput: import.meta.env?.MODE === "staging",
+  bossDefenderShare: 0.6,   // defenders can deal at most this share of boss HP in total
+  bossTapsToWin: 13,        // taps needed once defenders have dealt their full share (tap damage = remaining HP / this)
+  bossHpScale: 10,          // same scale as the Factory monster: 10 x sum of candy power (here the level goal's tiers)
+  bossHpFactor: [1, 1.15, 1.3, 1.45, 2],            // per chapter
+  bossTitles: [null, null, null, null, "Sour King"], // config-only title override per chapter
   sourPatchMinOpenCells: 2,
   sourPatchCoinRewardMultiplier: 0.5,
   sourPatchChapters: [

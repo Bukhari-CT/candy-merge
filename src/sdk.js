@@ -4,6 +4,7 @@ import { playgamaSdk } from "./sdk-playgama.js";
 import { FEATURES } from "./features.js";
 import { track } from "./telemetry.js";
 import { step4Active } from "./tutorial-patch.js";
+import { bossBlocksAds } from "./boss-ads.js";
 const sdkRoot = () => window.CrazyGames?.SDK;
 let ready = false;
 const listeners = new Set();
@@ -76,6 +77,7 @@ export const sdk = {
   rewardedAd: (...args) => selectedSdk.rewardedAd(...args),
   async midgameAd() {
     if (step4Active()) { track("ad_opportunity", { placement: "interstitial", shown: false, reason: "tutorial_step_4" }); return false; } // never over the guide
+    if (bossBlocksAds()) { track("ad_opportunity", { placement: "interstitial", shown: false, reason: "boss_fight" }); return false; } // never over a boss fight
     const now = Date.now();
     const eligible = !FEATURES.sharedInterstitialLimiter || (now - sessionStartedAt >= FEATURES.interstitialSessionDelayMs && now - lastSharedMid >= FEATURES.interstitialCooldownMs);
     track("ad_opportunity", { placement: "interstitial", shown: Boolean(eligible && selectedSdk.adsAvailable) });

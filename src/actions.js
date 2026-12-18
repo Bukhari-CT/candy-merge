@@ -2,6 +2,7 @@ import { audio } from "./audio.js";
 import { track, trackOnce, elapsedSeconds } from "./telemetry.js";
 import { FEATURES } from "./features.js";
 import { isSourBlocked, resolveAdjacentPatches, spreadFogOnSpawn } from "./sour-patch-rules.js";
+import { bossEnabled, enterBossPending, levelOutcome, resetBoss, winBoss } from "./boss-fight.js";
 import { endStep4, resolveStep4Merge, step4Active, step4Blocked } from "./tutorial-patch.js";
 import { burst, cellCenter, floatText, ring, shake, vibrate } from "./fx.js";
 import { sdk } from "./sdk.js";
@@ -11,7 +12,7 @@ import { CHAPTERS, PER_CHAPTER, TOTAL_LEVELS, DIFFS, goalMet, hasPair, levelDef,
 import { QUEST_TYPES, BONUS_CHEST, trackQuest, AD_COOLDOWN_MS, BUILDINGS, CUSTOMERS, DAILY, buildingLevel, buildingPrice, buildingUnlocked, customerStage, giftCooldown, giftLevel, orderPayout, freeCell, unlockedCells, unlocksAt, MAX_LEVEL, UPGRADES, clamp, dailyAvailable, dailyNextDay, ensureOrders, makeOrder, orderXp, orderReady, persist, spawnCost, state, todayKey, xpNeeded } from "./state.js";
 
 // UI and board rendering register themselves here so game rules stay free of DOM code.
-export const hooks = { renderItem() {}, refresh() {}, popup() {}, toast() {}, layout() {}, patchCleared() {} };
+export const hooks = { renderItem() {}, refresh() {}, popup() {}, toast() {}, layout() {}, patchCleared() {}, bossPending() {} };
 
 export function addXp(amount) {
   state.xp += amount;
@@ -99,6 +100,7 @@ let combo = 0; let comboAt = 0;
 
 export function mergeOrSwap(from, to) {
   const source = state.board[from]; const target = state.board[to];
+  if (state.levelRun?.bossPending) return; // board is frozen until the boss fight ends
   if (!source || from === to || to >= unlockedCells() || fire.cells.has(from) || fire.cells.has(to)) return;
   if (FEATURES.sourPatch && state.levelRun && (isSourBlocked(state.levelRun.sourCells, from) || isSourBlocked(state.levelRun.sourCells, to))) { shake(4); vibrate(14); return; }
   if (step4Active() && (isSourBlocked(step4Blocked(), from) || isSourBlocked(step4Blocked(), to))) { shake(4); vibrate(14); return; }
@@ -248,6 +250,7 @@ export function startBoost(seconds) {
 
 /* ---------- Sugarvale Quest (levels) ---------- */
 export function enterLevel(n, diff) {
+  resetBoss();
   if (step4Active()) { const info = endStep4(); track("tutorial_step_4_dropped", { reason: "left_factory", seconds: info.seconds }); }
   const def = levelDef(n, diff);
   const sourCells = FEATURES.sourPatch ? Object.fromEntries(def.patches.map((patch) => [patch.cell, { sour: { monsterKey: CHAPTERS[def.chapter].boss, weakness: patch.weakness, hp: patch.hp } }])) : {};
@@ -258,11 +261,12 @@ export function enterLevel(n, diff) {
   sdk.bridgeMessage("level_started", { world: "sugarvale", level: String(n) });
 }
 export function leaveLevel() {
+  resetBoss();
   if (!state.levelRun) return;
   state.board = state.levelRun.stash; state.levelRun = null; persist();
 }
 function levelSpawn() {
-  const run = state.levelRun; if (run.over) return;
+  const run = state.levelRun; if (run.over || run.bossPending) return;
   const target = freeCell();
   if (run.spawnsLeft <= 0) { audio.play("error"); return hooks.toast(t("noSpawns")); }
   if (target < 0) { audio.play("error"); return hooks.toast(t("boardFull")); }
@@ -277,9 +281,13 @@ function levelSpawn() {
 }
 export function checkLevel() {
   const run = state.levelRun; if (!run || run.over) return;
-  if (goalMet(run.def.goal, state.board, run)) return finishLevel(true);
-  if ((run.spawnsLeft <= 0 || freeCell() < 0) && !hasPair(state.board, run.cells, run.sourCells)) finishLevel(false);
+  const outcome = levelOutcome({ boss: run.def.boss, flag: bossEnabled(), pending: run.bossPending, goalMet: goalMet(run.def.goal, state.board, run), noSpawns: run.spawnsLeft <= 0 || freeCell() < 0, hasPair: hasPair(state.board, run.cells, run.sourCells) });
+  if (outcome === "win") finishLevel(true);
+  else if (outcome === "lose") finishLevel(false);
+  else if (outcome === "bossPending") { enterBossPending(run); hooks.refresh(); hooks.bossPending(); }
 }
+// Called when the boss fight is won: the existing win logic runs unchanged (stars from spawns left, same rewards).
+export function bossWon(b) { const run = state.levelRun; if (!run || !run.bossPending) return; winBoss(run, b); finishLevel(true); }
 function finishLevel(win) {
   const run = state.levelRun; run.over = true;
   const key = String(run.n); const prev = state.levels.stars[key] || 0;

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test:sour-patch": "node --test tests/sour-patch-rules.test.js tests/tutorial-step4.test.js",
+    "test:sour-patch": "node --test tests/sour-patch-rules.test.js tests/tutorial-step4.test.js tests/boss-fight.test.js",
     "report:sour-patch": "node tools/report-sour-patch-bot.js",
     "preview": "vite preview",
     "build:playgama": "PLATFORM=playgama vite build --outDir dist-playgama --emptyOutDir"

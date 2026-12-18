@@ -3,15 +3,16 @@ import { FEATURES } from "./features.js";
 import { isSourBlocked } from "./sour-patch-rules.js";
 import { track } from "./telemetry.js";
 import { portrait } from "./characters.js";
-import { SPEAKERS, STORY, PER_CHAPTER, goalProgress, levelDef } from "./levels.js";
+import { SPEAKERS, STORY, PER_CHAPTER, goalMet, goalProgress, levelDef } from "./levels.js";
 import { burst, cellCenter, floatText, setHaptics, vibrate } from "./fx.js";
 import { sdk } from "./sdk.js";
 import { LANGS, detectLang, getLang, itemName, setLang, t } from "./i18n.js";
-import { robber, startRobber, catchRobber, robberTick, stolenAmount, robberBounty, ROBBER_GEM_COST, fire, fireActive, startFire, extinguishAll, douse, fireTick, FIRE_GEM_COST, sellCandy, claimTrophy, rebirth, canRebirth, rebirthGain, REBIRTH_LEVEL, enterLevel, leaveLevel, CHAPTERS, DIFFS, TOTAL_LEVELS, claimQuest, claimQuestBonus, startBoost, addXp, restoreBuilding, AD_GEMS, EXCHANGE, adWait, buyUpgrade, claimDaily, claimGift, deliverOrder, exchange, hooks, mergeOrSwap, releaseStep4IfBlocked, spawn, upgradePrice, watchAdForGems } from "./actions.js";
+import { robber, startRobber, catchRobber, robberTick, stolenAmount, robberBounty, ROBBER_GEM_COST, fire, fireActive, startFire, extinguishAll, douse, fireTick, FIRE_GEM_COST, sellCandy, claimTrophy, rebirth, canRebirth, rebirthGain, REBIRTH_LEVEL, enterLevel, leaveLevel, CHAPTERS, DIFFS, TOTAL_LEVELS, claimQuest, claimQuestBonus, startBoost, addXp, restoreBuilding, AD_GEMS, EXCHANGE, adWait, buyUpgrade, claimDaily, claimGift, deliverOrder, exchange, hooks, mergeOrSwap, releaseStep4IfBlocked, bossWon, spawn, upgradePrice, watchAdForGems } from "./actions.js";
 import { EVENT, MONSTERS, bestSquad, endEvent, eventTick, makeMonster, powerOf, rewardsFor, startBattle, starsFor, stepBattle, tapBattle, topCandies, warnLeft } from "./event.js";
 import { coinMult, nominalSpawn, sellValue, SPRINKLE_BONUS, TROPHY_FAMILIES, TROPHY_GEMS, trophyTier, trophiesClaimable, restoredPercent, BONUS_CHEST, QUEST_TYPES, ensureQuests, msToTomorrow, questsClaimable, trackQuest } from "./state.js";
 import { giftCooldown } from "./state.js";
 import { advanceGuide, guideActive, guideText } from "./guide.js";
+import { createBoss, defenderRows, bossHpLeft, bossTitle, retreatBoss, stepBoss, tapBoss, trackBossStart } from "./boss-fight.js";
 import { eventsMayRun, fireDue, robberDue, step4MayStart } from "./event-gates.js";
 import { canArmStep4, endStep4, pickStep4Patch, startStep4, step4Active, step4Cell, step4Info, step4Patch, step4Targets } from "./tutorial-patch.js";
 import { requestLine, thanksLine } from "./state.js";
@@ -45,7 +46,7 @@ sdk.onAudioChange(syncAds);
 /* ---------- gameplay state for the platform ---------- */
 function syncGameplay() {
   document.body.dataset.screen = screen;
-  const fighting = phase === "fight" && battle && !battle.done;
+  const fighting = (phase === "fight" && battle && !battle.done) || (bossPhase === "fight" && boss && !boss.done);
   if ((screen === "board" || screen === "level") && (modals.length === 0 || fighting)) sdk.gameplayStart(); else sdk.gameplayStop();
 }
 
@@ -609,7 +610,7 @@ function renderLevelScreen() {
     <div class="lv-hero">${portrait(def.boss ? CHAPTERS[def.chapter].boss : CHAPTERS[def.chapter].hero, { size: 72 })}<p class="bubble">${def.boss ? t("bossLine") : t("heroLine")}</p></div>
     <div class="actionbar"><button class="icon-button" id="lv-back" aria-label="${t("back")}">${ico("back")}</button><button class="primary" id="lv-spawn"></button><button class="quest-hint" id="lv-hint" ${FEATURES.questHint && adAvailable("quest_hint", Boolean(findValidMergePair())) ? "" : "hidden"}>${t("questHint")} ${icon("ad")}</button><button class="icon-button" id="lv-retry" aria-label="${t("replay")}"><span class="retry-glyph">↻</span></button></div></div</div></div>`;
   bindTop();
-  $("#lv-spawn").addEventListener("click", spawn);
+  $("#lv-spawn").addEventListener("click", () => (state.levelRun?.bossPending ? openBossPanel() : spawn()));
   const hintBtn = $("#lv-hint");
   if (hintBtn && !findValidMergePair()) hintBtn.hidden = true;
   hintBtn?.addEventListener("click", async (e) => {
@@ -629,7 +630,11 @@ function refreshLevelHUD() {
   const sp = $("#lv-spawns"); if (sp) sp.textContent = `${run.spawnsLeft}`;
   goalProgress(run.def.goal, state.board, run).forEach((g, i) => { const n = $(`#gp-t${i}`); const text = `${Math.min(g.have, g.qty)}/${g.qty}`; if (n && n.textContent !== text) n.textContent = text; $(`#gp${i}`)?.classList.toggle("ok", g.have >= g.qty); });
   const btn = $("#lv-spawn");
-  if (btn) { const label = `${t("spawn")} · ${run.spawnsLeft}`; if (btn.textContent !== label) btn.textContent = label; btn.disabled = run.over || run.spawnsLeft <= 0 || freeCell() < 0; }
+  if (btn) {
+    const label = run.bossPending ? t("faceBoss") : `${t("spawn")} · ${run.spawnsLeft}`; if (btn.textContent !== label) btn.textContent = label;
+    btn.disabled = run.bossPending ? Boolean(bossEntry) : run.over || run.spawnsLeft <= 0 || freeCell() < 0;
+    if (run.bossPending) $("#lv-hint")?.setAttribute("hidden", ""); // no rewarded hint while the board is frozen
+  }
   if (FEATURES.questPreFailOffer && !run.over && run.spawnsLeft <= FEATURES.questPreFailSpawnsLeft && !goalMet(run.def.goal, state.board, run) && !run.preFailOffered && adAvailable("quest_pre_fail")) {
     run.preFailOffered = true;
     const offer = document.createElement("div"); offer.className = "prefail-offer";
@@ -823,6 +828,54 @@ function renderBoardScreen() {
 }
 const renderCurrent = () => { if (screen === "board") renderBoardScreen(); else if (screen === "menu") renderMenu(); else if (screen === "map") renderMap(); else if (screen === "level") renderLevelScreen(); };
 
+/* ---------- Quest boss fight (flag bossInput): defenders deal at most a share, the rest needs taps ---------- */
+let boss = null; let bossTimer = null; let bossEntry = null; let bossPhase = "setup";
+const stopBossTimer = () => { clearInterval(bossTimer); bossTimer = null; };
+const bossName = (b) => bossTitle(b.chapter) || t(CHAPTERS[b.chapter].boss);
+function openBossPanel() {
+  const run = state.levelRun; if (!run?.bossPending || bossEntry) return;
+  boss = createBoss(run); bossPhase = "setup";
+  bossEntry = openModal("boss", { title: t("bossFight"), closable: false, render: bossView, onClose: () => { stopBossTimer(); bossEntry = null; boss = null; bossPhase = "setup"; syncGameplay(); if (screen === "level") refreshLevelHUD(); } });
+  refreshLevelHUD();
+}
+const bossCard = (size) => `<div class="monster-card"><div class="monster big-m">${portrait(CHAPTERS[boss.chapter].boss, { size })}</div><b>${bossName(boss)}</b><span>HP ${boss.maxHp}</span></div>`;
+function bossView() {
+  if (!boss) return { html: "" };
+  const rows = defenderRows(boss);
+  if (bossPhase === "fight") {
+    return { html: `<b class="boss-head">${bossName(boss)}</b><p class="sub">${t("bossTapHint")}</p>
+      <button class="monster-tap boss-tap" id="boss-tap" aria-label="${bossName(boss)}"><span class="monster big-m">${portrait(CHAPTERS[boss.chapter].boss, { size: 96 })}</span></button>
+      <div class="hpbar"><div id="boss-hp"></div><b id="boss-hp-text"></b></div>
+      <div class="squad fight">${rows.map((r, i) => `<div class="def on">${sweet(r.level, "order-item small")}<small><span id="boss-d${i}">0</span>${r.mult > 1 ? " ×2" : ""}</small></div>`).join("")}</div>
+      <button class="cta neutral" data-retreat>${t("retreat")}</button>`,
+      bind: (body) => {
+        body.querySelector("#boss-tap").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); if (!boss || boss.done) return; tapBoss(boss); audio.play("click", 0.2); const el = e.currentTarget; el.classList.remove("hit"); void el.offsetWidth; el.classList.add("hit"); updateBossFight(); if (boss.done) winBossFight(); });
+        body.querySelector("[data-retreat]").addEventListener("click", retreatBossFight);
+        updateBossFight();
+      } };
+  }
+  return { html: `${bossCard(96)}${boss.weak ? `<span class="weak">${t("weakTo")} ${sweet(boss.weak, "order-item small")} ×2</span>` : ""}
+    <p class="sub">${t("bossRule").replace("{pct}", Math.round(FEATURES.bossDefenderShare * 100)).replace("{n}", FEATURES.bossTapsToWin)}</p>
+    <div class="squad">${rows.map((r) => `<div class="def on">${sweet(r.level, "order-item small")}<small>⚔ ${r.dps}/s${r.mult > 1 ? " ×2" : ""}</small></div>`).join("")}</div>
+    <div class="two"><button class="cta neutral" data-retreat>${t("retreat")}</button><button class="cta danger" data-start>${t("startBattle")}</button></div>`,
+    bind: (body) => {
+      body.querySelector("[data-retreat]").addEventListener("click", retreatBossFight);
+      body.querySelector("[data-start]").addEventListener("click", () => {
+        bossPhase = "fight"; trackBossStart(boss); paintModal(bossEntry, true); syncGameplay();
+        let last = performance.now();
+        bossTimer = setInterval(() => { if (!boss || !state.levelRun?.bossPending) return retreatBossFight(); const now = performance.now(); stepBoss(boss, Math.min(0.25, (now - last) / 1000)); last = now; updateBossFight(); if (boss.done) winBossFight(); }, 100);
+      });
+    } };
+}
+function updateBossFight() {
+  if (!boss) return;
+  const hp = document.getElementById("boss-hp"); if (hp) hp.style.width = `${(bossHpLeft(boss) / boss.maxHp) * 100}%`;
+  const tx = document.getElementById("boss-hp-text"); if (tx) tx.textContent = `${Math.ceil(bossHpLeft(boss))} / ${boss.maxHp}`;
+  boss.defenders.forEach((d, i) => { const n = document.getElementById(`boss-d${i}`); if (n) n.textContent = Math.round(d.dealt); });
+}
+function retreatBossFight() { if (!bossEntry) return; if (boss) retreatBoss(state.levelRun, boss); closeModal(bossEntry); }
+function winBossFight() { const b = boss; const entry = bossEntry; stopBossTimer(); audio.play("levelup"); closeModal(entry); bossWon(b); }
+
 /* ---------- tutorial step 4: sweeten one sour patch (session-only, never saved) ---------- */
 let step4Phase = null; // null | "armed" (Guide complete popup queued) | "ready" (popup dismissed, waiting for a clear board)
 let freshGuideSession = false; // the guide was started in this session, so this is not a returning player
@@ -891,6 +944,7 @@ function bindDrag() {
   document.addEventListener("pointerdown", (event) => {
     lastInput = Date.now(); clearHint();
     const cell = event.target.closest?.(".ui-cell"); if (!cell) return;
+    if (state.levelRun?.bossPending) return; // frozen board while the boss is pending
     const index = Number(cell.dataset.index); if (fire.cells.has(index)) { douse(index); return; }
     if (!state.board[index] || cell.classList.contains("locked")) return;
     const r = cell.querySelector(".merge-icon")?.getBoundingClientRect(); const size = r ? r.width : 56;
@@ -937,7 +991,7 @@ function bindDrag() {
 // Called from the 500ms HUD tick: mark harvestable candies and hint a merge after a few idle seconds.
 function updateBoardHints() {
   if (screen !== "board" && screen !== "level") return;
-  if (modals.length || drag || Date.now() - lastInput < 6000 || document.querySelector(".ui-cell.hint")) return;
+  if (modals.length || drag || state.levelRun?.bossPending || Date.now() - lastInput < 6000 || document.querySelector(".ui-cell.hint")) return;
   const seen = new Map();
   for (let i = 0; i < unlockedCells(); i += 1) {
     if (FEATURES.sourPatch && state.levelRun && isSourBlocked(state.levelRun.sourCells, i)) continue;
@@ -951,6 +1005,7 @@ function updateBoardHints() {
 export function initUi(board) {
   hooks.renderItem = (index, pulse) => { board.renderItem(index, pulse); renderDomCell(index, pulse); };
   hooks.refresh = refreshHUD; hooks.toast = toast; hooks.popup = showPopup; hooks.layout = () => { if (screen === "board" || screen === "level") renderDomBoard(); };
+  hooks.bossPending = () => setTimeout(() => { if (state.levelRun?.bossPending && !modals.length) openBossPanel(); }, 600);
   hooks.patchCleared = (cell) => {
     const node = document.querySelector(`.ui-cell[data-index="${cell}"]`); if (!node) return;
     paintStep4(); node.classList.add("patch-clearing"); setTimeout(() => { node.classList.remove("patch-clearing"); renderDomCell(cell); }, 350);
