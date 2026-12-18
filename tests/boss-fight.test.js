@@ -100,3 +100,30 @@ test("retreat keeps the boss pending, 'Face the boss' starts a fresh winnable fi
   const end = diagnosticsEvents().filter((e) => e.name === "boss_end").at(-1);
   assert.equal(end.result, "won"); assert.equal(end.taps, 13); assert.ok(end.seconds > 0); assert.equal(typeof end.weakMatch, "boolean"); assert.ok(end.defenderDamage > 0);
 });
+
+test("the tap cue turns on exactly when defenders reach the cap, and tap progress fills with taps", () => {
+  const b = B.createBoss(bossRun(6), ON);
+  assert.equal(B.bossCueOn(b), false); assert.equal(B.bossTapProgress(b), 0);
+  while (b.defDealt < b.cap - 1e-6) { assert.equal(B.bossCueOn(b), false); B.stepBoss(b, 0.1); }
+  assert.equal(B.bossCueOn(b), true);                      // defenders at the cap: "Tap to finish it!"
+  assert.equal(B.bossTapProgress(b), 0);
+  for (let i = 0; i < 6; i += 1) B.tapBoss(b);
+  assert.ok(Math.abs(B.bossTapProgress(b) - 6 / ON.bossTapsToWin) < 1e-9);
+  for (let i = 0; i < 7; i += 1) B.tapBoss(b);
+  assert.equal(b.won, true); assert.equal(B.bossCueOn(b), false); assert.equal(B.bossTapProgress(b), 1);
+});
+
+test("retreat keeps the fight's damage and taps for the level run; defenders do not progress while away", () => {
+  const run = bossRun(6); B.enterBossPending(run);
+  const first = B.bossFightFor(run, ON);
+  play(first, { taps: 5, maxSeconds: 6 });
+  const snap = { taps: first.taps, def: first.defDealt, tap: first.tapDealt, time: first.time };
+  B.retreatBoss(run, first);
+  const again = B.bossFightFor(run, ON);
+  assert.equal(again, first);                                   // same fight, not a fresh one
+  assert.deepEqual({ taps: again.taps, def: again.defDealt, tap: again.tapDealt, time: again.time }, snap);
+  assert.equal(snap.taps, 5); assert.ok(snap.def > 0);
+  const done = play(again, { taps: 8, tapEvery: 0.3 });         // 5 + 8 = 13 taps in total
+  assert.equal(done.won, true); assert.equal(done.taps, 13);
+  assert.notEqual(B.bossFightFor(bossRun(6), ON), first);       // a new level run starts a new fight
+});

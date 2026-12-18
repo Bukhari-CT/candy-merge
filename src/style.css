@@ -378,3 +378,9 @@ body.no-ads .cta.ad, body.no-ads .row.free:has([data-ad]), body.no-ads .row.free
 .boss-tap.hit .monster { animation: shake .15s; }
 .boss-head { text-align: center; display: block; }
 @media (max-height: 540px) { .boss-tap .portrait { width: 84px; height: 84px; } .modal-body .squad.fight { margin: 2px 0; } }
+/* Boss fight: tap-progress bar, and the pulsing cue once defenders have dealt all they can */
+.tapbar { height: 10px; border-radius: 99px; background: rgba(74,29,92,.2); overflow: hidden; margin: 2px 0; } .tapbar div { height: 100%; width: 0; background: linear-gradient(#7be0ff, #3a9bff); transition: width .1s; }
+.boss-cue { color: #c1121f; font-weight: 900; font-size: 15px; animation: bosscue .7s ease-in-out infinite; }
+.boss-tap.cue .monster { animation: bosscue .7s ease-in-out infinite; filter: drop-shadow(0 0 10px #ffd54a); }
+@keyframes bosscue { 50% { transform: scale(1.1); } }
+@media (prefers-reduced-motion: reduce) { .boss-cue, .boss-tap.cue .monster { animation: none; } }

@@ -9,10 +9,16 @@
     "test:sour-patch": "node --test tests/sour-patch-rules.test.js tests/tutorial-step4.test.js tests/boss-fight.test.js",
     "report:sour-patch": "node tools/report-sour-patch-bot.js",
     "preview": "vite preview",
-    "build:playgama": "PLATFORM=playgama vite build --outDir dist-playgama --emptyOutDir"
+    "build:playgama": "PLATFORM=playgama vite build --outDir dist-playgama --emptyOutDir",
+    "lint": "eslint src",
+    "prebuild": "npm run lint",
+    "prebuild:playgama": "npm run lint"
   },
   "dependencies": {
     "@babylonjs/core": "^8.32.0",
     "vite": "^7.2.2"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.5"
   }
 }

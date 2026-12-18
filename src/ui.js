@@ -12,7 +12,7 @@ import { EVENT, MONSTERS, bestSquad, endEvent, eventTick, makeMonster, powerOf, 
 import { coinMult, nominalSpawn, sellValue, SPRINKLE_BONUS, TROPHY_FAMILIES, TROPHY_GEMS, trophyTier, trophiesClaimable, restoredPercent, BONUS_CHEST, QUEST_TYPES, ensureQuests, msToTomorrow, questsClaimable, trackQuest } from "./state.js";
 import { giftCooldown } from "./state.js";
 import { advanceGuide, guideActive, guideText } from "./guide.js";
-import { createBoss, defenderRows, bossHpLeft, bossTitle, retreatBoss, stepBoss, tapBoss, trackBossStart } from "./boss-fight.js";
+import { bossCueOn, bossFightFor, bossTapProgress, defenderRows, bossHpLeft, bossTitle, retreatBoss, stepBoss, tapBoss, trackBossResume, trackBossStart } from "./boss-fight.js";
 import { eventsMayRun, fireDue, robberDue, step4MayStart } from "./event-gates.js";
 import { canArmStep4, endStep4, pickStep4Patch, startStep4, step4Active, step4Cell, step4Info, step4Patch, step4Targets } from "./tutorial-patch.js";
 import { requestLine, thanksLine } from "./state.js";
@@ -834,8 +834,9 @@ const stopBossTimer = () => { clearInterval(bossTimer); bossTimer = null; };
 const bossName = (b) => bossTitle(b.chapter) || t(CHAPTERS[b.chapter].boss);
 function openBossPanel() {
   const run = state.levelRun; if (!run?.bossPending || bossEntry) return;
-  boss = createBoss(run); bossPhase = "setup";
+  boss = bossFightFor(run); const resume = boss.time > 0 || boss.taps > 0; bossPhase = resume ? "fight" : "setup";
   bossEntry = openModal("boss", { title: t("bossFight"), closable: false, render: bossView, onClose: () => { stopBossTimer(); bossEntry = null; boss = null; bossPhase = "setup"; syncGameplay(); if (screen === "level") refreshLevelHUD(); } });
+  if (resume) { trackBossResume(boss); startBossTimer(); }
   refreshLevelHUD();
 }
 const bossCard = (size) => `<div class="monster-card"><div class="monster big-m">${portrait(CHAPTERS[boss.chapter].boss, { size })}</div><b>${bossName(boss)}</b><span>HP ${boss.maxHp}</span></div>`;
@@ -843,9 +844,10 @@ function bossView() {
   if (!boss) return { html: "" };
   const rows = defenderRows(boss);
   if (bossPhase === "fight") {
-    return { html: `<b class="boss-head">${bossName(boss)}</b><p class="sub">${t("bossTapHint")}</p>
+    return { html: `<b class="boss-head">${bossName(boss)}</b><p class="sub" id="boss-hint">${t("bossTapHint")}</p>
       <button class="monster-tap boss-tap" id="boss-tap" aria-label="${bossName(boss)}"><span class="monster big-m">${portrait(CHAPTERS[boss.chapter].boss, { size: 96 })}</span></button>
       <div class="hpbar"><div id="boss-hp"></div><b id="boss-hp-text"></b></div>
+      <div class="tapbar" aria-hidden="true"><div id="boss-tapfill"></div></div>
       <div class="squad fight">${rows.map((r, i) => `<div class="def on">${sweet(r.level, "order-item small")}<small><span id="boss-d${i}">0</span>${r.mult > 1 ? " ×2" : ""}</small></div>`).join("")}</div>
       <button class="cta neutral" data-retreat>${t("retreat")}</button>`,
       bind: (body) => {
@@ -860,17 +862,21 @@ function bossView() {
     <div class="two"><button class="cta neutral" data-retreat>${t("retreat")}</button><button class="cta danger" data-start>${t("startBattle")}</button></div>`,
     bind: (body) => {
       body.querySelector("[data-retreat]").addEventListener("click", retreatBossFight);
-      body.querySelector("[data-start]").addEventListener("click", () => {
-        bossPhase = "fight"; trackBossStart(boss); paintModal(bossEntry, true); syncGameplay();
-        let last = performance.now();
-        bossTimer = setInterval(() => { if (!boss || !state.levelRun?.bossPending) return retreatBossFight(); const now = performance.now(); stepBoss(boss, Math.min(0.25, (now - last) / 1000)); last = now; updateBossFight(); if (boss.done) winBossFight(); }, 100);
-      });
+      body.querySelector("[data-start]").addEventListener("click", () => { bossPhase = "fight"; trackBossStart(boss); paintModal(bossEntry, true); syncGameplay(); startBossTimer(); });
     } };
+}
+function startBossTimer() {
+  stopBossTimer(); let last = performance.now();
+  bossTimer = setInterval(() => { if (!boss || !state.levelRun?.bossPending) return retreatBossFight(); const now = performance.now(); stepBoss(boss, Math.min(0.25, (now - last) / 1000)); last = now; updateBossFight(); if (boss.done) winBossFight(); }, 100);
 }
 function updateBossFight() {
   if (!boss) return;
   const hp = document.getElementById("boss-hp"); if (hp) hp.style.width = `${(bossHpLeft(boss) / boss.maxHp) * 100}%`;
   const tx = document.getElementById("boss-hp-text"); if (tx) tx.textContent = `${Math.ceil(bossHpLeft(boss))} / ${boss.maxHp}`;
+  const fill = document.getElementById("boss-tapfill"); if (fill) fill.style.width = `${bossTapProgress(boss) * 100}%`;
+  const cue = bossCueOn(boss); const hint = document.getElementById("boss-hint");
+  if (hint) { const text = cue ? t("bossTapNow") : t("bossTapHint"); if (hint.textContent !== text) hint.textContent = text; hint.classList.toggle("boss-cue", cue); }
+  document.getElementById("boss-tap")?.classList.toggle("cue", cue);
   boss.defenders.forEach((d, i) => { const n = document.getElementById(`boss-d${i}`); if (n) n.textContent = Math.round(d.dealt); });
 }
 function retreatBossFight() { if (!bossEntry) return; if (boss) retreatBoss(state.levelRun, boss); closeModal(bossEntry); }
