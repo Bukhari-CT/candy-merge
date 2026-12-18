@@ -9,6 +9,7 @@ const SHOW_3D = false;
 let board = { renderItem() {}, renderBoard() {} };
 if (SHOW_3D) { try { board = (await import("./board3d.js")).createBoard3D(); } catch { /* no WebGL: the DOM board still works */ } }
 
+if (import.meta.env?.MODE === "staging" || import.meta.env?.MODE === "test") import("./test-hooks.js"); // test-only; dead-code-eliminated from production builds
 initUi({ renderItem: (...args) => board.renderItem(...args) });
 function startTimers() {
   setInterval(() => refreshHUD(), 500);
